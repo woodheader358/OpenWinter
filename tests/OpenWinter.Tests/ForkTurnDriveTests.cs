@@ -129,7 +129,7 @@ public class ForkTurnDriveTests
     }
 
     [DataFact]
-    public void APlayersTurnWaitsForThePlayerAndEndsAfterSixSecondsOfActing()
+    public void APlayersTurnWaitsForThePlayerUntilTheEndTurnButton()
     {
         using var f = new ModuleTransitionTests.Fixture();
         var a = f.Join("One").Session.Creature!;
@@ -158,7 +158,10 @@ public class ForkTurnDriveTests
         Run(w, 3);
         Assert.Equal(other.Id, turns.Order!.Current);
         Assert.Equal(3, turns.TurnSecondsLeft, 1);
-        Run(w, 3.2);                                      // six seconds of acting: the turn is over by itself
+        // 玩家操控的角色不自动结束回合：六秒行动时间用完也还是它的回合，得按「结束回合」。
+        Run(w, 3.2);
+        Assert.Equal(other.Id, turns.Order!.Current);
+        Assert.True(turns.EndTurn(other));
         Assert.Equal(first.Id, turns.Order!.Current);
     }
 
@@ -178,26 +181,28 @@ public class ForkTurnDriveTests
         float speed = CreatureRules.LandSpeedFeet(w, first);
         var from = first.Position;
         TurnOption Option(TurnActionKind k) => turns.Options(first).Single(o => o.Kind == k);
-        Assert.Equal(2 * speed, Option(TurnActionKind.Move).Feet, 1);
+        // 走路的额度 = 一个移动动作（走完之后标准动作还能换一次，那是「外圈」）
+        Assert.Equal(speed, Option(TurnActionKind.Move).Feet, 1);
 
         void Walk(float feet) { first.Position += new Vector3(feet * 0.3048f, 0, 0); w.Step(0.1f); }
         Walk(5);                                                              // may yet be the 5-foot step: nothing paid
-        Assert.Equal(2 * speed, Option(TurnActionKind.Move).Feet, 1);
+        Assert.Equal(speed, Option(TurnActionKind.Move).Feet, 1);
         Assert.True(Option(TurnActionKind.FullAttack).Allowed);
         Walk(5);                                                              // farther: all ten feet are a move action
-        Assert.Equal(2 * speed - 10, Option(TurnActionKind.Move).Feet, 1);
+        Assert.Equal(speed - 10, Option(TurnActionKind.Move).Feet, 1);
         Assert.True(Option(TurnActionKind.Spell).Allowed);                   // one move action: the standard one is still there
         Assert.Equal(TurnRefusal.AlreadyMoved, Option(TurnActionKind.FullAttack).Refusal);
-        for (int i = 0; i < 40; i++) Walk(5);                                // far more than a double move
+        for (int i = 0; i < 40; i++) Walk(5);                                // far more than one move action
         float walked = Vector3.Distance(first.Position, from) / 0.3048f;
-        Assert.InRange(walked, 2 * speed - 5, 2 * speed + 0.1f);
-        Assert.Equal(TurnRefusal.Used, Option(TurnActionKind.Spell).Refusal); // the second move took the standard action
+        // 走完移动动作就停：不会再自动把标准动作换成移动继续走
+        Assert.InRange(walked, 2 * speed - 5, 2 * speed + 0.1f);   // 移动动作 + 标准动作换来的那一次
+        Assert.False(Option(TurnActionKind.Spell).Allowed);                  // 标准动作被换成了移动
         Assert.Equal(first.Id, turns.Order!.Current);
 
         Assert.True(turns.EndTurn(first));                                    // and a new turn has its movement again
         Assert.True(turns.EndTurn(w.Get<Creature>(turns.Order!.Current)!));
         Assert.Equal(first.Id, turns.Order!.Current);
-        Assert.Equal(2 * speed, Option(TurnActionKind.Move).Feet, 1);
+        Assert.Equal(speed, Option(TurnActionKind.Move).Feet, 1);
     }
 
     // Waits for the start of the fighter's next turn (and runs its first step, which only notes where it stands).

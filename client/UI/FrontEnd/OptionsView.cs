@@ -1,4 +1,4 @@
-﻿using OpenWinter.Client.Preferences;
+using OpenWinter.Client.Preferences;
 using OpenWinter.Client.UI.Kit;
 using Godot;
 
@@ -513,46 +513,7 @@ public partial class OptionsView : VBoxContainer
         Rebuild();
     }
 
-    /// <summary>DND3R 规则集：按 D&amp;D 3.5 重做的几项行为，各自独立开关。</summary>
-    void BuildDnd3r()
-    {
-        var i = _work.Interface;
-        var g = _work.Gameplay;
-        if (Mods.MayRoll(_work))
-            Choice(UiLanguage.T("Ability score rule"), UiLanguage.T("Classic NWN is 30-point buy; 28 and 32 points are the buy levels tabletop groups use; rolling is 3.5's 4d6 drop the lowest, six rolls placed as you like, racial bonuses on top."),
-                new List<(int, string)> { (0, UiLanguage.T("NWN classic (30-point buy)")), (1, UiLanguage.T("Roll (4d6, drop the lowest)")), (2, UiLanguage.T("28-point buy")), (3, UiLanguage.T("32-point buy")) },
-                g.PnpCharGenRule, v => g.PnpCharGenRule = v);
-        else
-            Choice(UiLanguage.T("Ability score rule"), UiLanguage.T("Classic NWN is 30-point buy; 28 and 32 points are the buy levels tabletop groups use. Rolling (4d6, drop the lowest) is offered once it is turned on among the convenience rules."),
-                new List<(int, string)> { (0, UiLanguage.T("NWN classic (30-point buy)")), (2, UiLanguage.T("28-point buy")), (3, UiLanguage.T("32-point buy")) },
-                g.PnpCharGenRule == 1 ? 0 : g.PnpCharGenRule, v => g.PnpCharGenRule = v);
-        Choice(UiLanguage.T("Turn action rules"), UiLanguage.T("NWN classic: you may interrupt attacks to cast at will; the bar only advises. PnP (experimental): D&D 3.5 limits apply: one standard, swift and immediate action per round, and no standard action after starting a full attack."),
-            new List<(int, string)> { (0, UiLanguage.T("NWN classic (advise only)")), (1, UiLanguage.T("PnP (experimental)")) }, i.TurnRules, v => i.TurnRules = v);
-        Toggle(UiLanguage.T("Loose warblade recovery"), UiLanguage.T("On: a swift action is enough to recover maneuvers (no melee attack needed first this round). Off follows PnP: you must have attacked this round to use the swift action, otherwise it costs a standard action."), i.LooseManeuverRecovery, v => i.LooseManeuverRecovery = v);
-        Toggle(UiLanguage.T("Armour and shield bonus fix"), UiLanguage.T("Base AC and the enchantment count as one armour (shield) bonus, and only the highest of a type counts. For example +1 full plate = armour bonus 9, and Mage Armour (+4) no longer stacks on top. Classic rules ignore it."),
-            g.PnpArmorBonus, v => g.PnpArmorBonus = v);
-        Toggle(UiLanguage.T("Item bonuses do not stack"), UiLanguage.T("3.5: ability, saving throw and skill bonuses on items only count the highest item for each score. For example a +6 Dexterity belt and +6 Dexterity bracers give +6, not +12; two +3 resistance cloaks give +3. Spells are unchanged. Off follows the original: they add up to the cap."),
-            g.PnpItemNoStack, v => g.PnpItemNoStack = v);
-        Toggle(UiLanguage.T("PnP familiars (3.5)"), UiLanguage.T("On: familiar choice uses PRC's prc_familiar table (bat, cat, hawk, owl, rat, raven, snake, weasel), treated as 3.5 familiars. Off: NWN's classic hen_familiar (pixie, imp, fire or ice bat and so on)."),
-            g.PnpFamiliars, v => g.PnpFamiliars = v);
-        Toggle(UiLanguage.T("Critical threat ranges do not stack"), UiLanguage.T("3.5: Keen Edge, impact weapons (the blunt Keen Edge) and Improved Critical all \"double the range\" and count once; a weapon master's Ki Critical (+2 range) is a bonus and still stacks with them. Off follows the original."),
-            g.PnpCritNoStack, v => g.PnpCritNoStack = v);
-        Toggle(UiLanguage.T("Neutral clerics convert to inflict spells"), UiLanguage.T("PnP rules: good clerics give up prepared spells for cures and evil ones for inflict spells; a neutral cleric does one or the other. On: inflict. Off: cures. Classic rules ignore it. In multiplayer the host's setting decides."),
-            g.NeutralClericsInflict, v => g.NeutralClericsInflict = v);
-        Toggle(UiLanguage.T("Expertise (chosen steps)"), UiLanguage.T("3.5 rule: each -1 to hit buys +1 AC, up to 5. Off uses the original's fixed -5/+5 (Improved: -10/+10)."),
-            g.PnpExpertise, v => g.PnpExpertise = v);
-        Toggle(UiLanguage.T("Power Attack (chosen steps)"), UiLanguage.T("3.5 rule: each -1 to hit buys +1 damage, up to your BAB; +2 with a two-handed grip (including two hands on a double weapon), no damage bonus for light weapons. Off uses the original's fixed -5/+5 (Improved: -10/+10)."),
-            g.PnpPowerAttack, v => g.PnpPowerAttack = v);
-        PnpRulesRow();
-        Row(UiLanguage.T("Replaced systems"), UiLanguage.T("Where a new system replaces one of PRC8's, choose which of the two a new game plays."),
-            Ui.Ghost(UiLanguage.T("Open settings…"), () => SubPage(UiLanguage.T("Replaced systems"), BuildSystems)));
-        var presets = Ui.HBox(Palette.Space3);
-        presets.AddChild(Ui.Button("Copy these rules", CopyRules));
-        presets.AddChild(Ui.Button("Paste rules", PasteRules));
-        _content.AddChild(presets);
-    }
-
-    /// <summary>The way into the PnP sub-rules, both on the gameplay page and under the D&amp;D 3.5 rule set.</summary>
+    /// <summary>The way into the PnP sub-rules, from the gameplay page and the character selection screen.</summary>
     void PnpRulesRow() =>
         Row(UiLanguage.T("PnP sub-rules"), UiLanguage.T("Each part of the tabletop (PnP) rules can be left out by itself; that part is then played as in the classic game."),
             Ui.Ghost(UiLanguage.T("Open settings…"), OpenPnpSubPage));
@@ -646,6 +607,7 @@ public partial class OptionsView : VBoxContainer
     void BuildPnpRules()
     {
         var g = _work.Gameplay;
+        var i = _work.Interface;
         var note = Ui.Text(UiLanguage.T("These apply while the rules on the character selection screen are PnP; under the classic rules all of them are off. In multiplayer the host's settings decide."), Ui.TextStyle.Small);
         note.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _content.AddChild(note);
@@ -660,7 +622,47 @@ public partial class OptionsView : VBoxContainer
                 if (!Game.World.PnpLeftOut(g.PnpOff, g.PnpOff2, rule))
                     foreach (var piece in pieces) PnpToggle(piece.Rule, "　└ ", false);
             }
+            switch (title)
+            {
+                case "Characters and growth":
+                    // 「掷骰开卡」在便利性调整里：打开后这里多出「掷骰」一项，两处联动。
+                    if (!Mods.MayRoll(_work) && g.PnpCharGenRule == 1) g.PnpCharGenRule = 0;
+                    if (Mods.MayRoll(_work))
+                        Choice(UiLanguage.T("Ability score rule"), UiLanguage.T("Classic NWN is 30-point buy; 28 and 32 points are the buy levels tabletop groups use; rolling is 3.5's 4d6 drop the lowest, six rolls placed as you like, racial bonuses on top."),
+                            new List<(int, string)> { (0, UiLanguage.T("NWN classic (30-point buy)")), (1, UiLanguage.T("Roll (4d6, drop the lowest)")), (2, UiLanguage.T("28-point buy")), (3, UiLanguage.T("32-point buy")) },
+                            g.PnpCharGenRule, v => g.PnpCharGenRule = v);
+                    else
+                        Choice(UiLanguage.T("Ability score rule"), UiLanguage.T("Classic NWN is 30-point buy; 28 and 32 points are the buy levels tabletop groups use. Rolling (4d6, drop the lowest) is offered once it is turned on among the convenience rules."),
+                            new List<(int, string)> { (0, UiLanguage.T("NWN classic (30-point buy)")), (2, UiLanguage.T("28-point buy")), (3, UiLanguage.T("32-point buy")) },
+                            g.PnpCharGenRule == 1 ? 0 : g.PnpCharGenRule, v => g.PnpCharGenRule = v);
+                    break;
+                case "Combat":
+                    Choice(UiLanguage.T("Turn action rules"), UiLanguage.T("NWN classic: you may interrupt attacks to cast at will; the bar only advises. PnP (experimental): D&D 3.5 limits apply: one standard, swift and immediate action per round, and no standard action after starting a full attack."),
+                        new List<(int, string)> { (0, UiLanguage.T("NWN classic (advise only)")), (1, UiLanguage.T("PnP (experimental)")) }, i.TurnRules, v => i.TurnRules = v);
+                    Toggle(UiLanguage.T("Loose warblade recovery"), UiLanguage.T("On: a swift action is enough to recover maneuvers (no melee attack needed first this round). Off follows PnP: you must have attacked this round to use the swift action, otherwise it costs a standard action."), i.LooseManeuverRecovery, v => i.LooseManeuverRecovery = v);
+                    Toggle(UiLanguage.T("Armour and shield bonus fix"), UiLanguage.T("Base AC and the enchantment count as one armour (shield) bonus, and only the highest of a type counts. For example +1 full plate = armour bonus 9, and Mage Armour (+4) no longer stacks on top. Classic rules ignore it."),
+                        g.PnpArmorBonus, v => g.PnpArmorBonus = v);
+                    Toggle(UiLanguage.T("Item bonuses do not stack"), UiLanguage.T("3.5: ability, saving throw and skill bonuses on items only count the highest item for each score. For example a +6 Dexterity belt and +6 Dexterity bracers give +6, not +12; two +3 resistance cloaks give +3. Spells are unchanged. Off follows the original: they add up to the cap."),
+                        g.PnpItemNoStack, v => g.PnpItemNoStack = v);
+                    Toggle(UiLanguage.T("Critical threat ranges do not stack"), UiLanguage.T("3.5: Keen Edge, impact weapons (the blunt Keen Edge) and Improved Critical all \"double the range\" and count once; a weapon master's Ki Critical (+2 range) is a bonus and still stacks with them. Off follows the original."),
+                        g.PnpCritNoStack, v => g.PnpCritNoStack = v);
+                    Toggle(UiLanguage.T("Expertise (chosen steps)"), UiLanguage.T("3.5 rule: each -1 to hit buys +1 AC, up to 5. Off uses the original's fixed -5/+5 (Improved: -10/+10)."),
+                        g.PnpExpertise, v => g.PnpExpertise = v);
+                    Toggle(UiLanguage.T("Power Attack (chosen steps)"), UiLanguage.T("3.5 rule: each -1 to hit buys +1 damage, up to your BAB; +2 with a two-handed grip (including two hands on a double weapon), no damage bonus for light weapons. Off uses the original's fixed -5/+5 (Improved: -10/+10)."),
+                        g.PnpPowerAttack, v => g.PnpPowerAttack = v);
+                    break;
+                case "Magic":
+                    Toggle(UiLanguage.T("Neutral clerics convert to inflict spells"), UiLanguage.T("PnP rules: good clerics give up prepared spells for cures and evil ones for inflict spells; a neutral cleric does one or the other. On: inflict. Off: cures. Classic rules ignore it. In multiplayer the host's setting decides."),
+                        g.NeutralClericsInflict, v => g.NeutralClericsInflict = v);
+                    Row(UiLanguage.T("Replaced systems"), UiLanguage.T("Where a new system replaces one of PRC8's, choose which of the two a new game plays."),
+                        Ui.Ghost(UiLanguage.T("Open settings…"), () => SubPage(UiLanguage.T("Replaced systems"), BuildSystems)));
+                    break;
+            }
         }
+        var presets = Ui.HBox(Palette.Space3);
+        presets.AddChild(Ui.Button("Copy these rules", CopyRules));
+        presets.AddChild(Ui.Button("Paste rules", PasteRules));
+        _content.AddChild(presets);
     }
 
     void PnpToggle(Game.PnpRule rule, string indent, bool whole)
@@ -745,17 +747,6 @@ public partial class OptionsView : VBoxContainer
     }
 
     /// <summary>便捷调整（选装 mod）：默认全关，逐项开关。</summary>
-    /// <summary>清理旧引擎（PRC）留下的数据：卷宗的法术专长。每个角色只跑一次。</summary>
-    void BuildLegacyCleanup()
-    {
-        var i = _work.Interface;
-        Toggle(UiLanguage.T("Archivist: clean up migrated spell feats"),
-            UiLanguage.T("On: the Archivist spell feats (Archivist_*) already moved to the native spellbook are removed from old saves' feat lists; the spells themselves are not touched. Off: nothing is changed."),
-            i.ArchvFeatCleanup, v => i.ArchvFeatCleanup = v);
-        _content.AddChild(Ui.Text(UiLanguage.T("Takes effect next time you enter a game; characters already cleaned are not scanned again."), Ui.TextStyle.Small));
-    }
-
-
     void BuildConvenience()
     {
         var c = _work.Convenience;
@@ -785,7 +776,7 @@ public partial class OptionsView : VBoxContainer
             c.BuffInstant, v => c.BuffInstant = v);
         Toggle(UiLanguage.T("Roll for ability scores"),
             UiLanguage.T("On: the ability score rule of the D&D 3.5 rule set also offers rolling (4d6, drop the lowest), six rolls placed as you like, racial bonuses on top. Off by default. In multiplayer the host's setting decides."),
-            c.CharGenRoll, v => c.CharGenRoll = v);
+            c.CharGenRoll, v => { c.CharGenRoll = v; Changed(rebuild: true); });
     }
 
     /// <summary>快捷施法窗口的四项设置（从「界面」页 → 快捷施法进入）。</summary>
@@ -931,14 +922,14 @@ public partial class OptionsView : VBoxContainer
         Choice("Game difficulty", DifficultyNote,
             new List<(int, string)> { (1, "Easy"), (2, "Normal"), (3, "D&D Hardcore Rules"), (4, "Very Difficult") }, g.Difficulty, v => g.Difficulty = v);
         PnpRulesRow();
-        Row(UiLanguage.T("D&D 3.5 rule set"), UiLanguage.T("Turn actions, armour and shield bonus, power attack: behaviours remade after D&D 3.5, each with its own switch"),
-            Ui.Ghost(UiLanguage.T("Open settings…"), () => SubPage(UiLanguage.T("D&D 3.5 rule set"), BuildDnd3r)));
+        // 回合制战斗：放在难度栏位里（和游戏难度、规则模式在一起）
+        Choice(UiLanguage.T("Turn-based combat"), UiLanguage.T("On: initiative is rolled the moment a fight starts, the game waits for each creature's turn, and one may walk only so far per turn (the range ring shows how far). Off: the classic real-time rounds. Takes effect at once, also in the middle of a fight; a module that sets the switch itself keeps its own choice."),
+            new List<(int, string)> { (0, UiLanguage.T("Off (classic real time)")), (1, UiLanguage.T("On (turn-based, experimental)")) },
+            g.TurnBased ? 1 : 0, v => g.TurnBased = v == 1);
         // 便利性调整（选装 mod 包）：装了 mods/convenience.txt 才出现这一行，包里的开关默认全关
         if (OpenWinter.Client.Mods.Enabled(OpenWinter.Client.Mods.Convenience))
             Row(UiLanguage.T("Convenience"), UiLanguage.T("A group of convenience rules (mods) bundled with this fork; the switches are on the sub page, all off by default"),
                 Ui.Ghost(UiLanguage.T("Open settings…"), () => SubPage(UiLanguage.T("Convenience"), BuildConvenience)));
-        Row(UiLanguage.T("Clean up old engine data"), UiLanguage.T("Old saves (from the PRC engine) made every archivist spell a feat, so the feat list is huge. This removes the ones already moved to the native system. Maneuver feats always move to the spellbook."),
-            Ui.Ghost(UiLanguage.T("Open settings…"), () => SubPage(UiLanguage.T("Clean up old engine data"), BuildLegacyCleanup)));
         Section("Added content");
         Toggle("Steam Workshop", "Reads the Workshop items you subscribe to: their override folders, and their haks for modules that need them. Takes effect with the next module.", g.Workshop, v => g.Workshop = v);
         Toggle("Patch haks (userpatch.ini)", "Loads the haks listed in your Neverwinter Nights folder's userpatch.ini over every module's own. Takes effect with the next module.", g.PatchHaks, v => g.PatchHaks = v);

@@ -358,11 +358,6 @@ public sealed class InterfaceSettings
     /// </summary>
     public bool ClassicRadial { get; set; } = true;
 
-    /// <summary>
-    /// 清理旧存档里已经迁移到原生法术书的卷宗法术专长（PRC 把法术做成专长）。
-    /// 开：专长表变干净、存档变小；关：不动旧专长。
-    /// </summary>
-    public bool ArchvFeatCleanup { get; set; } = true;
     /// <summary>The classic chat window's menu (right-click its bar): split into two windows side by side (server messages, combat and dice rolls in the right one).</summary>
     public bool ChatSplit { get; set; }
     /// <summary>Lines shown by the classic chat window (the left one when split) and by the right one when split; 0 leaves just the bar (the original saves both heights).</summary>
@@ -458,7 +453,6 @@ public sealed class GameplaySettings
     /// <summary>DND3R 装备加值不叠加：装备的属性、豁免、技能加值同一项只取最高一件（默认关，同原版相加）。</summary>
     public bool PnpItemNoStack { get; set; }
     /// <summary>DND3R PnP 魔宠：使用 PRC 的 prc_familiar（3.5 标准魔宠）；关闭时用 NWN 的 hen_familiar（皮克精等）。</summary>
-    public bool PnpFamiliars { get; set; }
     /// <summary>DND3R 原生猛力攻击：可选挡位，-N 命中 / +N 伤害（双手 +2N，轻型武器无加成）。</summary>
     public bool PnpPowerAttack { get; set; }
     /// <summary>DND3R 寓守于攻：可选挡位，-N 命中 / +N AC（上限 5）。</summary>

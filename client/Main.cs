@@ -380,6 +380,33 @@ public partial class Main : Node3D
         ActionBar = new ActionBar { Session = _session, Casting = Casting };
         hud.ActionBarSlot.AddChild(ActionBar);
         hud.TurnSlot.AddChild(new TurnBar { Session = _session });
+        // 回合制先攻条（屏幕上方）+ 玩家回合的行动范围圈（脚下半透明圆）
+        var initiative = new UI.InitiativeBar { Session = _session };
+        initiative.FocusOn = FocusTurn;
+        // 先攻条的高亮通道：当前行动者一直亮、悬浮头像亮对应生物（都走 ObjectFx 的悬停通道，直接改 Hilite 会被它每帧清掉）
+        initiative.SetTurnHighlight = v => _interaction.TurnHighlight = v;
+        // 换人（含新回合）：还没轮到的生物停掉手上的动作/动画，回到常规战斗站姿
+        initiative.SettleOthers = (ids, current) =>
+        {
+            foreach (var id in ids)
+            {
+                if (id == current) continue;
+                if (_session.Objects.TryGetValue(id, out var v) && IsInstanceValid(v) && v is Views.CreatureView cv && cv.Animator is { } an)
+                {
+                    an.SetDrive(MovementMode.Stand);
+                    an.StopGesture();
+                }
+            }
+        };
+        initiative.SetHoverHighlight = v => _interaction.BoardHover = v;
+        // 右键先攻条上的头像 = 右键那个生物（同一个径向菜单，弹在鼠标位置）
+        initiative.OpenRadial = id =>
+        {
+            if (_session.Objects.TryGetValue(id, out var view) && IsInstanceValid(view))
+                _interaction.OpenRadial?.Invoke(view, GetViewport().GetMousePosition());
+        };
+        hud.InitiativeSlot.AddChild(initiative);
+        hud.AddChild(new UI.TurnRange { Session = _session });
         hud.PowerAttackSlot.AddChild(new PowerAttackChip { Session = _session });
         hud.ExpertiseSlot.AddChild(new PowerAttackChip { Session = _session, Kind = "ea" });
         PowerAttackWindow.Layer = hud;
@@ -622,10 +649,74 @@ public partial class Main : Node3D
 
     uint _cameraControlledId;
 
+    /// <summary>
+    /// 回合制：轮到某个生物行动时把镜头对到它身上；<paramref name="id"/> = 0 或轮到自己时切回自己。
+    /// 玩家一走动就切回自己（不然镜头盯着敌人、人却已经在跑了，最容易迷路）。
+    /// </summary>
+    // 镜头平滑过渡：借一个锚点节点从当前位置飘到新的行动者，到位后再把 Target 换成真正的生物
+    Node3D? _focusAnchor;
+    Node3D? _focusGoal;
+
+    void FocusTurn(uint id)
+    {
+        if (!_attached || _session == null) return;
+        if (id == 0 || id == _session.ControlledId)
+        {
+            GlideToView(_session.Controlled);
+            return;
+        }
+        if (_session.Objects.TryGetValue(id, out var view) && IsInstanceValid(view)) GlideToView(view);
+    }
+
+    /// <summary>把镜头**平滑**移到一个对象上（锚点插值，避免跳变）；null 时什么都不做。</summary>
+    void GlideToView(Node3D? view)
+    {
+        if (view == null) return;
+        if (_focusAnchor != null && IsInstanceValid(_focusAnchor) && _camera.Target == _focusAnchor && _focusGoal == view) return;
+        if (_camera.Target == view && _focusGoal == null) return;
+        _focusGoal = view;
+        if (_focusAnchor == null || !IsInstanceValid(_focusAnchor))
+        {
+            _focusAnchor = new Node3D();
+            _session.Space.AddChild(_focusAnchor);
+            // 从当前镜头焦点起步，而不是从生物身上起步
+            _focusAnchor.Position = _camera.Target is { } t && IsInstanceValid(t) ? t.Position : view.Position;
+        }
+        _camera.Target = _focusAnchor;
+    }
+
     public override void _Process(double delta)
     {
         OpenWinter.Client.Diag.FrameLog.Sample(delta);
         if (_session == null) return; // still on the main menu
+        // 平滑跟随：锚点朝目标移动，到位后换成真正的生物。
+        // 目标被销毁 / 锚点丢了 / 拖太久，都要能回到玩家自己身上，不能把镜头永久锁死在某个锚点上。
+        if (_focusAnchor != null || _focusGoal != null)
+        {
+            bool anchorOk = _focusAnchor != null && IsInstanceValid(_focusAnchor);
+            bool goalOk = _focusGoal != null && IsInstanceValid(_focusGoal) && _focusGoal.IsInsideTree();
+            if (!anchorOk || !goalOk)
+            {
+                _camera.Target = _session.Controlled is { } back && IsInstanceValid(back) ? back : null;
+                if (anchorOk) _focusAnchor!.QueueFree();
+                _focusAnchor = null;
+                _focusGoal = null;
+            }
+            else
+            {
+                var to = _focusGoal!.Position;
+                var d = _focusAnchor!.Position.DistanceTo(to);
+                if (d < 0.15f) { _camera.Target = _focusGoal; _focusGoal = null; _focusAnchor!.QueueFree(); _focusAnchor = null; }
+                else _focusAnchor!.Position = _focusAnchor.Position.Lerp(to, Mathf.Clamp((float)(6.0 * delta), 0f, 1f));
+            }
+        }
+        // 镜头被先攻条借走时，玩家一按下移动键就还回来
+        if (_attached && _camera.Target != null && _session.Controlled is { } actor && _camera.Target != actor
+            && Gameplay.PlayerInput.KeyInput != Vector2.Zero)
+        {
+            _camera.Target = actor;
+            _camera.Snap();
+        }
         // A loaded game (or area change) replaces the player's view: follow the new one.
         if (_attached && _session.Controlled is { } now && (_cameraControlledId != _session.ControlledId || _camera.Target == null || !IsInstanceValid(_camera.Target))) { _cameraControlledId = _session.ControlledId; _camera.Target = now; _camera.Snap(); }
         if (_attached || _session.Controlled == null) return;

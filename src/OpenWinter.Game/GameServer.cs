@@ -337,6 +337,11 @@ public sealed partial class GameServer : IWorldOutput
             case MessageType.MoveInput when s.Creature != null:
                 s.Creature.DriveInput = null;
                 var m = MoveInputMessage.Read(r);
+                // 玩家**重新**下令移动（之前是停着的）：这一回合允许用标准动作再换一次移动。
+                // 按住不动时客户端每帧都会发同样的方向，不能让它们反复刷新这个许可，否则走两步就把标准动作吃掉、攻击都没了。
+                if (m.Direction != System.Numerics.Vector3.Zero && s.Creature is { } walker
+                    && World.System<Combat.ForkTurnBased>().TakeExhausted(walker))
+                    World.System<Combat.ForkTurnBased>().AllowStandardMove(walker);
                 // A dying, dead or otherwise uncommandable player can't move.
                 if (s.Creature.IsDying || !ActionQueues.Accepts(s.Creature)) break;
                 if (m.Direction.LengthSquared() <= 0.0001f) Nwnx.NwnxInput.Released(s.Creature);
@@ -415,6 +420,9 @@ public sealed partial class GameServer : IWorldOutput
                     if (ev?.Before() == true) { ev.After(); break; }
                     ev?.After();
                 }
+                // 移动动作已经花光、玩家又点了地面：允许把标准动作换成一次移动，继续走（这就是「还能用标准动作移动」）
+                if (World.System<Combat.ForkTurnBased>().TakeExhausted(s.Creature!))
+                    World.System<Combat.ForkTurnBased>().AllowStandardMove(s.Creature!);
                 ActionQueues.Clear(World, s.Creature!);
                 Movement.Stop(s.Creature!);
                 var move = new MoveAction { Target = a.Position, Run = a.Run, Range = 0.3f, AllowBackward = true };

@@ -138,6 +138,17 @@ public sealed class ForkTurnBudget
         return why;
     }
 
+    /// <summary>
+    /// 只用**移动动作**还能走多远（英尺）：不把标准动作垫进移动里。
+    /// 界面的「移动」资源格和脚下的范围圈都按这个口径；走完就停，不会自动把标准动作也花在走路上。
+    /// </summary>
+    public float WalkReach(ITurnFlags f, float speed)
+    {
+        if (Limit == Limits.Closed || Steps > 0) return 0;
+        if (Limit == Limits.Readied) return MoveLeft + (Readied == TurnEconomy.Move ? speed : 0);
+        return MoveLeft + (f.Used(TurnEconomy.Move) ? 0 : speed);
+    }
+
     /// <summary>Feet a creature of this speed could still move, spending move actions as needed.</summary>
     public float Reach(ITurnFlags f, float speed)
     {
@@ -147,13 +158,28 @@ public sealed class ForkTurnBudget
         return MoveLeft + (f.Used(TurnEconomy.Move) ? 0 : speed) + (f.Used(TurnEconomy.Standard) ? 0 : speed);
     }
 
-    /// <summary>Moves so many feet, using up the move action under way, then new ones.</summary>
-    public TurnRefusal Move(ITurnFlags f, float feet, float speed)
+    /// <summary>
+    /// Moves so many feet, using up the move action under way, then new ones.
+    /// <paramref name="standardAsMove"/> = false 时只花移动动作：走不动就返回 <see cref="TurnRefusal.TooFar"/>，
+    /// 不会把标准动作偷偷换成移动（主人要求「移动动作用完就停」）。
+    /// </summary>
+    public TurnRefusal Move(ITurnFlags f, float feet, float speed, bool standardAsMove = true)
     {
         if (Limit == Limits.Closed) return TurnRefusal.NotYourTurn;
         if (Steps > 0) return TurnRefusal.AlreadyStepped;
-        if (feet > Reach(f, speed) + Slack) return TurnRefusal.TooFar;
-        while (feet > MoveLeft + Slack && Spend(f, TurnEconomy.Move) == TurnRefusal.None) MoveLeft += speed;
+        float reach = standardAsMove ? Reach(f, speed) : WalkReach(f, speed);
+        if (feet > reach + Slack) return TurnRefusal.TooFar;
+        if (standardAsMove)
+        {
+            while (feet > MoveLeft + Slack && Spend(f, TurnEconomy.Move) == TurnRefusal.None) MoveLeft += speed;
+        }
+        else if (feet > MoveLeft + Slack && !f.Used(TurnEconomy.Move))
+        {
+            // 只花移动动作：够不着才把它用掉，绝不把标准动作折算成移动
+            f.Note(TurnEconomy.Move);
+            MoveLeft += speed;
+        }
+        if (feet > MoveLeft + Slack) return TurnRefusal.TooFar;
         MoveLeft = Math.Max(0, MoveLeft - feet);
         Moved += feet;
         return TurnRefusal.None;

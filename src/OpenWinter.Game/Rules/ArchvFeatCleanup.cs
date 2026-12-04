@@ -19,7 +19,6 @@ public static class ArchvFeatCleanup
 
     public static int Run(World w, Creature c)
     {
-        if (!Combat.RulesToggles.ArchvFeatCleanup) return 0;
         if (c.Locals.Ints.GetValueOrDefault(DoneKey) != 0) return 0;
         int ci = c.Classes.FindIndex(x => x.Class == ArchvSpellbook.ClassArchivist);
         if (ci < 0) return 0;

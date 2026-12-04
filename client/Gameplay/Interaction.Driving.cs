@@ -16,6 +16,8 @@ public partial class Interaction
     {
         MouseDriveTarget = null;
         DriveCursor = null;
+        // 回合制里移动额度用光：立刻停住拖动、收起「走位」光标
+        if (PlayerInput.MovementLock) { _pressed = _mouseDriving = false; return; }
         if (_leftReleased) { _leftReleased = false; _pressed = _mouseDriving = false; }
         if (Targeting != null || RadialOpen?.Invoke() == true) { _mouseDriving = false; return; }
         if (!_pressed || Suspended || PlayerInput.Blocked || UI.DM.ChatInput.Typing
@@ -28,7 +30,8 @@ public partial class Interaction
         _mouseDriving = true;
         var at = PointerOverride ?? GetViewport().GetMousePosition();
         // 鼠标在界面上时不要开始「按住拖动走位」；快捷施法栏与聊天栏仍然允许（它们是穿透界面）。
-        if (UI.UiPointer.BlocksWorld(GetViewport().GuiGetHoveredControl(), PointerOverride)) return;
+        // 鼠标在界面上（例如先攻条的头像）时既不走位也不换「禁止通行」光标——否则光标会一直被改成 ✕
+        if (UI.UiPointer.BlocksWorld(GetViewport().GuiGetHoveredControl(), PointerOverride)) { DriveCursor = null; return; }
         if (!GroundWalkable || GroundPosition is not { } target) { DriveCursor = UI.HudParts.Cursors.Original.NoWalk; return; }
         var offset = at - Camera.UnprojectPosition(pc.GlobalPosition);
         MouseDriveWalk = PlayerInput.WalkHeld;

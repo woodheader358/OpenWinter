@@ -142,7 +142,7 @@ public class ForkTurnEncounterTests
         var other = first == a ? b : a;
         Assert.All(turns.Options(other), o => Assert.Equal(TurnRefusal.NotYourTurn, o.Refusal));
         Assert.All(turns.Options(first), o => Assert.True(o.Allowed, o.Kind.ToString()));
-        float speed = turns.Options(first).Single(o => o.Kind == TurnActionKind.Move).Feet / 2;   // a double move at the start
+        float speed = turns.Options(first).Single(o => o.Kind == TurnActionKind.Move).Feet;
         Assert.True(speed >= 5);
 
         Assert.Equal(TurnRefusal.None, turns.Try(first, TurnActionKind.Attack));

@@ -289,6 +289,10 @@ public sealed partial class CombatSystem : IWorldSystem
         // The dead and the absent can't be fought: taking them as a target would end the round at once, every tick.
         if (attacker == target || attacker.IsDead || target.IsDestroyed || HitPoints.IsDead(target) || target.Area != attacker.Area) return;
         if (!_world.PvpAllows(attacker, target)) return; // the server's PvP setting forbids it
+        // 回合制：一接战就掷先攻、开遭遇，别等第一下打出去（原版 NWN 也是在战斗开始时投先攻）。
+        if (target is Creature foe && foe != attacker && ForkTurnBased.Enabled(_world)
+            && _world.System<ForkTurnBased>() is { Order: null } tb)
+            tb.Begin([(attacker, true), (foe, true)]);
         var s = State(attacker);
         if (s.Target != target.Id && TargetChange(attacker, s.Target, target, automatic: false) is { } chosen) target = chosen;
         s.Target = target.Id;
@@ -316,7 +320,9 @@ public sealed partial class CombatSystem : IWorldSystem
         TurnEconomy.ResetForEncounter(attacker);
         // 九剑：一场遭遇开始时，所有已准备的招式都是未消耗的
         OpenWinter.Game.Rules.PrcManeuvers.RefreshOnEncounterStart(_world, attacker);
-        if (attacker.HasPlayer) TellInitiative(attacker);
+        // 回合制里「进战斗」的那条先攻行不打了：真正决定顺序的是遭遇掷的那一次（ForkTurnBased.Begin），
+        // 两条一起打会看到两个不一样的先攻值。
+        if (attacker.HasPlayer && !ForkTurnBased.Enabled(_world)) TellInitiative(attacker);
         CombatEntered?.Invoke(attacker, foe);
     }
 
@@ -420,6 +426,15 @@ public sealed partial class CombatSystem : IWorldSystem
 
     /// <summary>
     /// GetAttemptedAttackTarget: the target of the current attack order, except while walking up to it (nwserver
+    /// <summary>
+    /// 把这一轮的攻击计划整体往前挪 `seconds` 秒：回合制里 AI 的回合开始时用它「快进」，
+    /// 让排好的挥击在零点几秒内全部落地，之后这一回合就能立刻结束（不用挂满 6 秒）。
+    /// </summary>
+    public void FastForwardRound(Creature c, double toAtLeast)
+    {
+        if (_states.TryGetValue(c.Id, out var s) && s.RoundStart >= 0 && s.RoundStart > toAtLeast) s.RoundStart = toAtLeast;
+    }
+
     /// ai_queries: valid as the order starts, invalid during the walk, valid again on arrival).
     /// </summary>
     public uint AttemptedTarget(GameObject o)

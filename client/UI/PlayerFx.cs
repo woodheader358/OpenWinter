@@ -145,6 +145,61 @@ public partial class PlayerFx : CanvasLayer
         _banner.Text = "";
     }
 
+    // ----- combat announcements -----
+
+    /// <summary>是否在战斗中（上一次 abilities 里的 turn.inCombat）。</summary>
+    bool _inCombat;
+    bool _combatKnown;
+    /// <summary>战斗播报大字到什么时候撤（秒，Time.GetTicksMsec/1000）。</summary>
+    double _combatBannerUntil;
+
+    /// <summary>
+    /// 进出战斗的播报：进战斗时中间出「战斗！」+ 聊天行 + toast，打完了出「战斗结束」；
+    /// 大字 2.5 秒后自动撤（暂停/休息时不动，免得把「Paused」「Resting…」顶掉）。
+    /// </summary>
+    void CombatWatch(JsonElement d)
+    {
+        if (!d.TryGetProperty("turn", out var turn) || turn.ValueKind != JsonValueKind.Object) return;
+        bool fighting = turn.TryGetProperty("inCombat", out var ic) && ic.ValueKind == JsonValueKind.True;
+        if (_combatKnown && fighting == _inCombat) { MoveWatch(turn); return; }
+        bool was = _inCombat;
+        _inCombat = fighting;
+        _combatKnown = true;
+        if (!was && fighting)
+        {
+            _banner.Text = UiLanguage.T("Combat!");
+            _combatBannerUntil = Time.GetTicksMsec() / 1000.0 + 2.5;
+            if (!_classicRest) Chat.Feedback(UiLanguage.T("Combat begins."), "#ff9070");
+            HudParts.Toasts.Instance?.Show(UiLanguage.T("Combat!"), "", "combat", Palette.Warning);
+        }
+        else if (was && !fighting)
+        {
+            _banner.Text = UiLanguage.T("Combat over");
+            _combatBannerUntil = Time.GetTicksMsec() / 1000.0 + 2.5;
+            if (!_classicRest) Chat.Feedback(UiLanguage.T("Combat over."), "#90d0a0");
+            HudParts.Toasts.Instance?.Show(UiLanguage.T("Combat over"), "", "combat", Palette.Info);
+        }
+        MoveWatch(turn);
+    }
+
+    // 「移动动作已用完」：轮到自己、移动资源从有到无的那一刻提示一次（文案在 cn.tsv）
+    bool _moveSpentSaid;
+
+    void MoveWatch(JsonElement turn)
+    {
+        bool activeHere = turn.TryGetProperty("move", out var mv) && mv.ValueKind == JsonValueKind.Object
+            && mv.TryGetProperty("active", out var a) && a.ValueKind == JsonValueKind.True;
+        bool spent = activeHere && mv.TryGetProperty("spent", out var s) && s.ValueKind == JsonValueKind.True;
+        if (!activeHere) { _moveSpentSaid = false; return; }
+        if (!spent) { _moveSpentSaid = false; return; }
+        if (_moveSpentSaid) return;
+        _moveSpentSaid = true;
+        // 提示放在屏幕中间靠上（复用「休息中」那条大横幅），不进小角落的 toast
+        if (_banner != null) _banner.Text = UiLanguage.T("Out of movement");
+        _combatBannerUntil = Time.GetTicksMsec() / 1000.0 + 2.0;
+        if (!_classicRest) Chat.Feedback(UiLanguage.T("Your move action is used up: click the ground again to spend your standard action and keep moving."), "#ffb080");
+    }
+
     void OnNotify(NotifyMessage m)
     {
         using var doc = JsonDocument.Parse(m.Json);
@@ -211,6 +266,10 @@ public partial class PlayerFx : CanvasLayer
                 Chat.Feedback(UiLanguage.T("Achievement unlocked: ") + d.GetProperty("id").GetString(), "#ffd060");
                 break;
             case "targeting-mode": Targeting(d); break;
+            // 进出战斗的播报（和「休息中…」同一套：中间大字 + 一行聊天 + 一条 toast）
+            case "abilities" or "abilities-turn" when mine:
+                CombatWatch(d);
+                break;
             case "rest" when mine:
                 RestActive = d.GetProperty("state").GetString() == "started";
                 RestElapsed = 0;
@@ -300,6 +359,12 @@ public partial class PlayerFx : CanvasLayer
         }
         _fade.Color = new Color(0, 0, 0, _fadeAlpha);
         double now = Time.GetTicksMsec() / 1000.0;
+        // 战斗播报的大字到点撤掉（别在暂停/休息时把它们的提示顶掉）
+        if (_combatBannerUntil > 0 && now > _combatBannerUntil)
+        {
+            _combatBannerUntil = 0;
+            if (!_paused && !RestActive) _banner.Text = "";
+        }
         foreach (var (id, (label, until)) in _posted.ToList())
             if (now > until) { label.QueueFree(); _posted.Remove(id); }
         foreach (var (id, icon) in _effectIcons)

@@ -74,7 +74,7 @@ public sealed partial class ForkTurnBased
         var b = e.Budget;
         return kind switch
         {
-            TurnActionKind.Move => b.Move(f, feet, CreatureRules.LandSpeedFeet(_world, c)),
+            TurnActionKind.Move => b.Move(f, feet, CreatureRules.LandSpeedFeet(_world, c), standardAsMove: false),
             TurnActionKind.FiveFootStep => b.Step(),
             TurnActionKind.Attack => b.Attack(f),
             TurnActionKind.FullAttack => b.Attacking ? b.FullAttack(f) : b.Spend(f, TurnEconomy.FullRound),
@@ -96,7 +96,8 @@ public sealed partial class ForkTurnBased
         {
             case TurnActionKind.Move:
             {
-                float reach = b.Reach(f, CreatureRules.LandSpeedFeet(_world, c));
+                // 只用移动动作能走多远（不把标准动作垫进来）：和「走完就停」的驱动口径一致
+                float reach = b.WalkReach(f, CreatureRules.LandSpeedFeet(_world, c));
                 var why = closed ? TurnRefusal.NotYourTurn : b.Steps > 0 ? TurnRefusal.AlreadyStepped
                     : reach <= 0 ? TurnRefusal.Used : feet > reach + 0.01f ? TurnRefusal.TooFar : TurnRefusal.None;
                 return new(kind, cost, why, reach);

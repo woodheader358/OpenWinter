@@ -942,7 +942,7 @@ public abstract partial class CgFlow
 
     void OpenAssociate(bool companion)
     {
-        bool pnp = !companion && (FamiliarRule ?? (Model?.PnpFamiliarsDefault == true || Settings.Current.Gameplay.PnpFamiliars)) && Model?.PnpFamiliars.Count > 0;
+        bool pnp = !companion && (FamiliarRule ?? Model?.PnpFamiliarsDefault == true) && Model?.PnpFamiliars.Count > 0;
         if (!companion) Choice.PnpFamiliars = pnp;
         string table = companion ? "hen_companion" : pnp ? "prc_familiar" : "hen_familiar";
         if (ShowScreen("cg_familiar", Title(companion ? A.Tlk(1933) : A.Tlk(5607))) is not { } p || Model == null) return;

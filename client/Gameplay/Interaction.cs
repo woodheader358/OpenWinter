@@ -73,6 +73,11 @@ public partial class Interaction : Node
     public Action<long, ObjectView>? MenuChosen;
     /// <summary>Opens the radial (context) menu for an object at a screen point; set by the radial menu.</summary>
     public Action<ObjectView, Vector2>? OpenRadial;
+
+    /// <summary>先攻条指出来的当前行动者：身体一直高亮（金色），由 ObjectFx 的悬停通道画。</summary>
+    public Views.ObjectView? TurnHighlight;
+    /// <summary>鼠标停在先攻条某个头像上时，对应的生物临时高亮。</summary>
+    public Views.ObjectView? BoardHover;
     /// <summary>Closes the radial menu if it is open.</summary>
     public Action? CloseRadial;
     /// <summary>Whether the radial menu is showing (the hover name is hidden meanwhile).</summary>

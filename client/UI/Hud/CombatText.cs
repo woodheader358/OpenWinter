@@ -17,6 +17,12 @@ public partial class CombatText : Control
     public ClientSession Session = null!;
     public Camera3D Camera = null!;
     public static bool Enabled = true;
+    /// <summary>场景里那一个实例（先攻条借它飘先攻值）。</summary>
+    public static CombatText? Instance;
+
+    /// <summary>在某个生物头顶飘一行字（先攻值之类）。</summary>
+    public void Float(uint target, string text, Color? color = null, int size = 22, float life = 1.8f)
+        => Spawn(target, text, color ?? Palette.AccentBright, size, life, bold: true);
 
     sealed class Floater
     {
@@ -35,6 +41,7 @@ public partial class CombatText : Control
     {
         MouseFilter = MouseFilterEnum.Ignore;
         AnchorRight = AnchorBottom = 1;
+        Instance = this;
         Session.NotifyReceived += OnNotify;
     }
 
@@ -56,8 +63,12 @@ public partial class CombatText : Control
             : Flag(d, "epicDodge") ? "Dodged" : null;
         // A coup de grace kills without damage; the attacker's player gets "*Coup De Grace!*" over her ("float-text").
         if (Flag(d, "coupDeGrace")) return;
+        // 这些是「这次攻击是什么」的标签（借机攻击 / 顺势斩 / 回旋踢…），从**发动者**身上飘，不是从挨打的人身上
         if (d.TryGetProperty("feedback", out var fb) && fb.ValueKind == JsonValueKind.Array && fb.GetArrayLength() > 0)
-            Spawn(target, string.Join(" · ", fb.EnumerateArray().Select(x => UiLanguage.T(x.GetString() ?? ""))), Palette.AccentBright, 15, 1.8, bold: false);
+        {
+            uint from = d.TryGetProperty("attacker", out var at) && at.TryGetUInt32(out uint who) ? who : target;
+            Spawn(from, string.Join(" · ", fb.EnumerateArray().Select(x => UiLanguage.T(x.GetString() ?? ""))), Palette.AccentBright, 15, 1.8, bold: false);
+        }
         if (word != null) { Spawn(target, UiLanguage.T(word), Palette.TextSecondary, 16, 1.0); return; }
         if (!d.GetProperty("hit").GetBoolean()) { Spawn(target, UiLanguage.T("Miss"), Palette.TextSecondary, 16, 0.9); return; }
         int damage = d.TryGetProperty("dealt", out var dealt) ? dealt.GetInt32() : d.GetProperty("damage").GetInt32();

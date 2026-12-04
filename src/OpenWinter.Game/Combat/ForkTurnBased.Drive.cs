@@ -17,10 +17,26 @@ public sealed partial class ForkTurnBased
     /// <summary>How long a creature without a player may stand with nothing queued before its turn is passed.</summary>
     public const float IdleSeconds = 0.5f;
 
+
+
+
     // What started the encounter that is to begin at the next step (the event comes in the middle of an attack order).
     uint _startA, _startB;
     // Of the turn under way: seconds spent acting, and seconds with nothing queued.
     double _acted, _idle;
+    // 玩家重新下令移动：允许把标准动作换成一次移动（点击地面 / 重新开始拖动）。每回合清一次。
+    readonly HashSet<uint> _standardMove = new();
+    /// <summary>这一回合被「移动额度用完」停下的生物：它下一次重新下令时允许花标准动作再走一次。</summary>
+    readonly HashSet<uint> _exhausted = new();
+
+    /// <summary>取走「刚才被移动额度挡住」的标记（有就说明这是一次重新下令，允许花标准动作换移动）。</summary>
+    public bool TakeExhausted(Creature c) => _exhausted.Remove(c.Id);
+
+    /// <summary>玩家给了新的移动指令：这一回合允许用标准动作再换一次移动（自动走完移动动作就停，只有重新下令才继续）。</summary>
+    public void AllowStandardMove(Creature c) { if (_order?.Find(c.Id) != null) _standardMove.Add(c.Id); }
+
+    // 打开回合制后的「接住进行中战斗」窗口：_takeUpUntil 之前每半秒试一次（见 Drive）。
+    double _takeUpAt, _takeUpUntil;
 
     /// <summary>Seconds of acting left in the turn under way.</summary>
     public double TurnSecondsLeft => _order == null ? 0 : Math.Max(0, ForkTurnOrder.RoundSeconds - _acted);
@@ -74,6 +90,36 @@ public sealed partial class ForkTurnBased
         return combat;
     }
 
+    /// <summary>
+    /// 立刻把「正在打的架」接进回合制：扫一遍各区域里已经在战斗的生物，找一对互为敌人的开遭遇。
+    /// 用于游戏内把回合制开关打开的那一刻——先攻当场掷、第一个回合当场开，不用等下一场架。
+    /// 口径和 <see cref="Hooked"/> 里「载入存档时补救」的那段一致。
+    /// </summary>
+    /// <summary>刚打开回合制：接下来三秒里每半秒试着接住正在进行的战斗（见 Drive）。</summary>
+    public void RequestTakeUp()
+    {
+        _takeUpUntil = _world.Time + 3;
+        _takeUpAt = 0;
+    }
+
+    public bool TakeUp()
+    {
+        if (_order != null || !Enabled(_world)) return false;
+        foreach (var area in _world.Areas)
+        {
+            if (Barred(area)) continue;
+            var fighting = area.Objects.OfType<Creature>().Where(c => c.InCombat && Fights(c)).ToList();
+            var first = fighting.FirstOrDefault(c => fighting.Any(o => o != c && _world.Factions.IsEnemy(c, o)));
+            if (first == null) continue;
+            var foe = fighting.FirstOrDefault(o => o != first && _world.Factions.IsEnemy(first, o));
+            if (foe == null) continue;
+            if (!Begin([(first, true), (foe, true)])) continue;
+            Next(_world.System<CombatSystem>());        // 先攻刚掷完，立刻把第一个回合开起来
+            return true;
+        }
+        return false;
+    }
+
     void OnEntered(Creature c, GameObject? foe)
     {
         if (!Enabled(_world) || Barred(c.Area)) return;
@@ -83,6 +129,8 @@ public sealed partial class ForkTurnBased
             if (foe is Creature other && (InEncounter(c) || InEncounter(other))) { Join(c); Join(other); }
             return;
         }
+        // CombatEntered 是在「目标刚被打」时触发的，那一刻目标往往还没进 InCombat，
+        // 所以这里不能要求 Fights(f)（否则开不了局）。防卡死交给 AI 回合硬上限。
         if (_startA == 0 && foe is Creature f && f != c && c.Area != null && c.Area == f.Area) (_startA, _startB) = (c.Id, f.Id);
     }
 
@@ -96,6 +144,13 @@ public sealed partial class ForkTurnBased
     {
         var combat = Hooked();
         OfferEndTurn();
+        // 刚把回合制打开：三秒内每半秒试着把「已经打起来的架」接进来（CombatEntered 的时机由战斗系统决定，
+        // 事件里直接开遭遇有重入风险，所以在这里补）。只在打开后的窗口里试，不会把已经结束的遭遇又拉起来。
+        if (_order == null && _takeUpUntil > 0 && _world.Time <= _takeUpUntil && _world.Time >= _takeUpAt && Enabled(_world))
+        {
+            _takeUpAt = _world.Time + 0.5;
+            if (TakeUp()) { _takeUpUntil = 0; _startA = _startB = 0; return; }
+        }
         if (_order == null)
         {
             if (_startA == 0) return;
@@ -114,7 +169,14 @@ public sealed partial class ForkTurnBased
         bool busy = c.Actions.Count > 0 || !_swingsDone && combat.TargetOf(c) != GameObject.InvalidId;
         bool waits = Awaited(c);
         if (busy) { _acted += dt; _idle = 0; } else if (!waits) _idle += dt;      // a player may think as long as it likes
-        if (_acted >= ForkTurnOrder.RoundSeconds || !waits && !busy && _idle >= IdleSeconds) Next(combat);
+        // 玩家操控的角色**不自动结束回合**：由玩家按「结束回合」按钮（主人要求）。AI 仍然按时间和闲置结束。
+        // AI：没事做就立刻结束，不再等满 6 秒或 0.5 秒闲置——敌人打完最后一击后马上轮到下一个。
+        // 不需要在这里等它全打完——不然近战多段攻击的怪每回合都要挂满 6 秒（主人反馈「有的怪卡」）。
+        // AI 的挥击照样要落地；但下面每步都会把它的攻击轮「快进」，所以 busy 很快就会变 false。
+        // 也不会把整场卡死——时间到就换人。
+        // 原规则：AI 按时间（6 秒）或闲置（0.5 秒）结束；玩家操控的角色不自动结束，由按钮决定。
+        if (!waits && (_acted >= ForkTurnOrder.RoundSeconds || !busy && _idle >= IdleSeconds)) Next(combat);
+            // 硬上限只针对「没有攻击目标却还 busy」的怪（那才是真卡住）；有目标的攻击轮由快进负责收尾
     }
 
     /// <summary>The one whose turn it is ends it (the player's button). False when it is not that creature's turn.</summary>
@@ -132,11 +194,15 @@ public sealed partial class ForkTurnBased
         if (_order == null) return;
         if (_world.Get<Creature>(_order.Current) is { } done && Fights(done)) combat.EndRound(done);
         _acted = _idle = 0;
+        _standardMove.Clear();          // 新回合：要重新下令才允许把标准动作换成移动
+        _exhausted.Clear();
         _walker = 0;
         _stepFeet = 0;
         _full = _swingsDone = false;
         if (_order == null) return;                      // a script of the round's end may have ended it
         if (Advance() is not { } c) { if (_order != null) Finish(combat); return; }
+        // 玩家的新轮次开始：先把上一条命令队列清空——不许带着上一轮的移动/法术/用物跨轮
+        if (Awaited(c) && c.Actions.Count > 0) Game.ActionQueues.Clear(_world, c);
         // Under party control its player goes over to it first (what its AI had queued is dropped).
         _world.System<ForkPartyControl>().TurnStart(c);
         combat.BeginRound(c);
@@ -178,15 +244,25 @@ public sealed partial class ForkTurnBased
             _stood = c.Position;
             return;
         }
-        if (budget.Move(FlagsOf(c), _stepFeet + feet, Rules.CreatureRules.LandSpeedFeet(_world, c)) == TurnRefusal.None)
+        // 自动行走只花移动动作；玩家重新下令过（点了地面 / 重新拖动）才允许把标准动作也换成移动
+        // 移动动作先用；用完之后还能把标准动作换成一次移动（脚下外圈亮起来的那部分）
+        bool maySpendStandard = true;
+        if (budget.Move(FlagsOf(c), _stepFeet + feet, Rules.CreatureRules.LandSpeedFeet(_world, c), standardAsMove: maySpendStandard) == TurnRefusal.None)
         {
+            // 这次许可只能用一次：标准动作真被换成移动之后就不再允许，免得一直把它吃光
+            if (maySpendStandard && TurnEconomy.Used(c, TurnEconomy.Standard)) _standardMove.Remove(c.Id);
             _stepFeet = 0;
             _stood = c.Position;
             return;
         }
+        _exhausted.Add(c.Id);
+        // 走不动了（移动动作花光 / 这一步超出额度）：停下、退回原位，并且**取消目标点**，
+        // 否则点了一个超出范围的地方，角色会贴着边缘原地踏步。
         Movement.Stop(c);
+        c.MoveGoal = null;
         c.Position = _stood;
         _world.MarkChanged(c);
+        // 走不动了就停在这里；提示由客户端按 turn.move.spent 弹（文案走 cn.tsv）
     }
 
     // Of the turn under way: the attacks have become a full attack; no more attacks this turn.

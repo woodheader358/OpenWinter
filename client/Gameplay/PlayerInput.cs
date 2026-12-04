@@ -44,6 +44,9 @@ public partial class PlayerInput : Node
     /// <summary>True while a full-screen menu (game menu, options, loading) has the keyboard: no movement or camera keys.</summary>
     public static bool Blocked { get; set; }
 
+    /// <summary>回合制里移动额度用光了：持续走位（按住 WASD / 拖动）不再发出，等下一回合或重新下令。</summary>
+    public static bool MovementLock { get; set; }
+
     static readonly string[] Gestures = { "greeting", "salute", "tlklaugh", "drink", "taunt" };
     static readonly string[] Attacks = { "nwslashl", "nwkickr", "1hslashr" };
     int _gesture, _attack;
@@ -124,7 +127,7 @@ public partial class PlayerInput : Node
     /// <summary>The WASD keys held right now (x right, y forward), or zero while a text box, menu or window owns the keyboard.</summary>
     public Vector2 WasdAxes()
     {
-        if (UI.DM.ChatInput.Typing || Blocked || KeyboardMenuOpen?.Invoke() == true) return Vector2.Zero;
+        if (UI.DM.ChatInput.Typing || Blocked || MovementLock || KeyboardMenuOpen?.Invoke() == true) return Vector2.Zero;
         if (GetViewport()?.GuiGetFocusOwner() is LineEdit or TextEdit) return Vector2.Zero;
         var axes = new Vector2(
             (Input.IsActionPressed(ActionCatalog.WasdRight) ? 1 : 0) - (Input.IsActionPressed(ActionCatalog.WasdLeft) ? 1 : 0),

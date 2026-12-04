@@ -117,6 +117,37 @@ public static class AbilityRequests
         return effect == null || effect.Ints[1] != 0 ? null : effect;
     }
 
+    /// <summary>玩家按下「结束回合」：只有在它的回合时才认。</summary>
+    [ClientRequest("end-turn")]
+    static void EndTurn(Request r)
+    {
+        var w = r.World;
+        var turns = w.System<Combat.ForkTurnBased>();
+        if (turns.Order == null) return;
+        turns.EndTurn(r.Player);
+    }
+
+    /// <summary>
+    /// 游戏内切换「回合制战斗」：{on}。打开时立刻把正在打的架接进回合制（掷先攻 + 开第一个回合），
+    /// 模块自己设了开关的（<see cref="World.TurnBasedFixedByModule"/>）不理会，照模块的来。
+    /// </summary>
+    [ClientRequest("turn-based")]
+    static void TurnBased(Request r)
+    {
+        var w = r.World;
+        if (w.TurnBasedFixedByModule) return;
+        bool on = r.Bool("on");
+        // 回合制只在 PnP 规则模式下能跑（ForkTurnBased.Enabled）：打开时顺手把规则切到 PnP，否则开关形同虚设。
+        // 模组自己定死了规则的（RulesFixedByModule）就不碰。
+        if (on && w.ClassicRules && !w.RulesFixedByModule) w.ChooseRules(false);
+        w.ChooseTurnBased(on);
+        var turns = w.System<Combat.ForkTurnBased>();
+        if (!on) turns.End();                                   // 关掉就立刻回到实时
+        if (on) turns.RequestTakeUp();                          // 打开后三秒内每半秒试一次：把正在打的架接进来（掷先攻 + 开第一回合）
+        bool taken = on && turns.TakeUp();
+        w.Output?.Notify("turn-based", r.Player, new { on = w.TurnBasedWanted, taken, active = turns.Order != null, classic = w.ClassicRules }, r.Player);
+    }
+
     /// <summary>同步客户端的 DND3R 规则集开关：{pnp = 回合动作, armor = 护甲/盾牌加值, powerAttack = 猛力攻击挡位}。</summary>
     [ClientRequest("turn-rules")]
     static void TurnRules(Request r)
@@ -130,7 +161,6 @@ public static class AbilityRequests
         Combat.RulesToggles.PnpExpertise = r.Bool("expertise");
         Combat.RulesToggles.PnpCritNoStack = r.Bool("critNoStack");
         Combat.RulesToggles.LooseManeuverRecovery = r.Bool("looseManeuverRecovery");
-        Combat.RulesToggles.ArchvFeatCleanup = r.Element("archvFeatCleanup") is { ValueKind: System.Text.Json.JsonValueKind.False } ? false : true;
     }
 
     /// <summary>设定寓守于攻挡位：{step}（0 = 关闭，上限 5）。</summary>
@@ -508,7 +538,7 @@ public static class AbilityRequests
     static double RoundLengthFor(Combat.CombatSystem.CombatState? s) =>
         s != null && s.RoundStart >= 0 && s.RoundLength > 0 ? s.RoundLength : Combat.CombatSystem.RoundSeconds;
 
-    static object TurnState(World w, Creature c)
+    public static object TurnState(World w, Creature c)
     {
         var combat = w.System<Combat.CombatSystem>();
         var s = combat.TryState(c);
@@ -537,6 +567,77 @@ public static class AbilityRequests
             // 借机攻击：本「轮」已用 / 上限（上限 = NUM_ATTACKS_OF_OPPORTUNITY + 战斗反射的敏捷加值）
             aooUsed = s?.AttacksOfOpportunity ?? 0,
             aooMax = w.System<Combat.CombatSystem>().MaxAttacksOfOpportunity(c),
+            // 先攻条 + 行动范围（回合制遭遇；没开回合制或不在战斗里就是 active=false）
+            initiative = Initiative(w, c),
+            // 回合制的「移动」资源（动作条上的「移动」格）
+            move = MoveState(w, c),
+        };
+    }
+
+    /// <summary>
+    /// 回合制的移动资源：只剩**移动动作**还能走多少英尺（不把标准动作垫进来，走完就停），
+    /// 以及本回合是否已经把移动动作用光。非回合制（不在遭遇里）时 active=false。
+    /// </summary>
+    static object MoveState(World w, Creature c)
+    {
+        var tb = w.System<Combat.ForkTurnBased>();
+        var order = tb.Order;
+        var entry = order?.Find(c.Id);
+        if (order == null || entry == null) return new { active = false, left = 0f, max = 0f, spent = false };
+        float speed = Rules.CreatureRules.LandSpeedFeet(w, c);
+        float left = entry.Budget.WalkReach(tb.FlagsOf(c), speed);
+        return new
+        {
+            active = order.Current == c.Id,
+            left,
+            max = speed,
+            spent = left <= 0.01f,
+            // 移动动作**开始**就算用掉（不等走完）：资源条上一迈步就变暗
+            used = Combat.TurnEconomy.Used(c, Combat.TurnEconomy.Move),
+            // 把标准动作也换成移动的话还能走多远（范围内圈=移动动作，外圈=含标准动作）
+            total = left + (Combat.TurnEconomy.Used(c, Combat.TurnEconomy.Standard) ? 0f : speed),
+            standard = !Combat.TurnEconomy.Used(c, Combat.TurnEconomy.Standard),
+        };
+    }
+
+    /// <summary>
+    /// 先攻条的数据：这一场遭遇的行动顺序（每人一条：id / 名字 / 头像 / 先攻值 / 是否当前 / 是否自己 / 是否倒下），
+    /// 外加「本人这一回合还能移动多少英尺」（<see cref="ForkTurnBudget.Reach"/>），界面用它画半透明的行动范围圈。
+    /// </summary>
+    static object Initiative(World w, Creature viewer)
+    {
+        var tb = w.System<Combat.ForkTurnBased>();
+        var order = tb.Order;
+        if (order == null || order.Entries.Count == 0) return new { active = false };
+        var res = w.Resources;
+        var entries = order.Entries.Select(e =>
+        {
+            var c = w.Get<Creature>(e.Id);
+            return new
+            {
+                id = e.Id,
+                name = c?.DisplayName(res.Talk) ?? "",
+                portrait = c != null ? Objects.Portraits.Display(w, c) : "",
+                total = e.Total,
+                current = e.Id == order.Current,
+                mine = e.Id == viewer.Id,
+                down = c == null || c.IsDead,
+                // 这一轮**已经行动过**（先攻条左侧用）：TurnRound 就是它最近一次行动的轮次
+                acted = e.TurnRound == order.Round && e.Id != order.Current,
+            };
+        }).ToArray();
+        bool myTurn = order.Current == viewer.Id;
+        float speed = Rules.CreatureRules.LandSpeedFeet(w, viewer);
+        // 范围圈只用「移动动作」能走的距离（不把标准动作垫进来），和行走 / 移动格同一口径
+        float reach = myTurn && order.Find(viewer.Id) is { } mine
+            ? mine.Budget.WalkReach(tb.FlagsOf(viewer), speed) : 0f;
+        // rounds：把**突袭轮也算一轮**的序号（突袭轮 = 第 1 轮，之后第 2、3 轮），界面按它显示，
+        // 免得突袭轮被当成「第 1 轮」的一部分，看起来像同一轮里没人动过。
+        int rounds = order.Round - order.FirstRound + 1;
+        return new
+        {
+            active = true, round = order.Round, rounds, surprise = order.SurpriseRound,
+            current = order.Current, myTurn, speed, reach, entries,
         };
     }
 
@@ -928,6 +1029,8 @@ public static class AbilityRequests
 public sealed class AbilitiesFeed : IWorldSystem
 {
     const float Interval = 1f;
+    /// <summary>回合制遭遇里「turn」这条轻量通知的间隔：移动资源要跟着脚步走，1 秒太慢。</summary>
+    const float TurnInterval = 0.2f;
     /// <summary>法术书整体序列化较重（PRC 书有几百条），单独放慢检查频率。</summary>
     const float BookInterval = 2f;
     float _bookTimer = BookInterval;
@@ -938,6 +1041,7 @@ public sealed class AbilitiesFeed : IWorldSystem
     /// <summary>上次建书时的轻量签名：相同就不重建（整本书 80~120 ms）。</summary>
     readonly Dictionary<uint, string> _bookVer = new();
     float _timer;
+    float _turnTimer = TurnInterval;
 
     public AbilitiesFeed(World world) { _world = world; }
 
@@ -957,6 +1061,21 @@ public sealed class AbilitiesFeed : IWorldSystem
 
     /// <summary>Check again shortly (after a use or a mode change).</summary>
     public void Soon(Creature pc) { if (_sent.ContainsKey(pc.Id)) _timer = Math.Min(_timer, 0.3f); }
+
+    /// <summary>遭遇中的轻量推送：只发 turn（移动剩余/当前行动者），让资源条和范围圈跟得上脚步。</summary>
+    void TurnTick()
+    {
+        _turnTimer = TurnInterval;
+        if (_world.Output == null || _sent.Count == 0) return;
+        var turns = _world.System<Combat.ForkTurnBased>();
+        if (turns.Order == null) return;
+        foreach (var id in _sent.Keys.ToList())
+        {
+            if (_world.Get<Creature>(id) is not { HasPlayer: true } pc || pc.IsDestroyed) continue;
+            if (turns.Order.Find(pc.Id) == null) continue;
+            _world.Output.Notify("abilities-turn", pc, new { turn = AbilityRequests.TurnState(_world, pc) }, pc);
+        }
+    }
 
     public void Step(float dt)
     {

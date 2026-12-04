@@ -18,7 +18,6 @@ public static class RulesToggles
     /// 清理旧存档里已经迁移到原生法术书的卷宗法术专长（默认开）。
     /// 专长表里几百条 Archivist_* 只会让遍历/存档变慢。
     /// </summary>
-    public static bool ArchvFeatCleanup = true;
 
     /// <summary>放宽的军道恢复：不再要求「本轮做过近战攻击」，只要还有迅捷动作就能走迅捷恢复。</summary>
     public static bool LooseManeuverRecovery;
@@ -33,7 +32,6 @@ public static class RulesToggles
     public static bool PnpItemNoStack;
 
     /// <summary>PnP 魔宠：使用 PRC 的 prc_familiar（3.5 标准魔宠）而不是 NWN 的 hen_familiar（皮克精等）。</summary>
-    public static bool PnpFamiliars;
 
     /// <summary>
     /// PNP 重击范围：锐锋术 / 冲击武器（钝器版锐锋）/ 精通重击这类「范围翻倍」效果互不叠加，只算一次；

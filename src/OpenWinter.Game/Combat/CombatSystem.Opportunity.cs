@@ -253,7 +253,9 @@ public sealed partial class CombatSystem
                 // nwserver: a pursuer chasing its fleeing target is never attacked by it, parity suite interarea_pursuit).
                 if (mover.MoveDirection.X * (mover.Position.X - c.Position.X) + mover.MoveDirection.Y * (mover.Position.Y - c.Position.Y) <= 0) continue;
                 // Only a creature attacking this fighter provokes it by leaving (combat_aoo walk: none otherwise).
-                if (TargetOf(mover) != c.Id) continue;
+                // 回合制按 3.5 规则：只要从你威胁的范围里走出去就借机，不必之前打过你（原版实时战斗的测量口径保留）。
+                bool turnBased = _world.System<ForkTurnBased>().Order != null;
+                if (!turnBased && TargetOf(mover) != c.Id) continue;
                 if (HasFeat(mover, CombatK.FeatSpringAttack)) continue;
                 // Moving off after a Spring Attack (ForkMoveAttack): the one attacked gets no attack.
                 if (mover.Locals.Objects.TryGetValue(SpringFromLocal, out uint from) && from == c.Id) continue;

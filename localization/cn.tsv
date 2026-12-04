@@ -5844,3 +5844,37 @@ Full moon	满月
 Waning gibbous	亏凸月
 Last quarter	下弦月
 Waning crescent	残月
+
+# ---- 进出战斗的播报（分支5 回合制）----
+Combat!	战斗！
+Combat begins.	战斗开始。
+Combat over	战斗结束
+Combat over.	战斗结束。
+
+# ---- 回合制先攻条（分支5）----
+Initiative	先攻
+Initiative  ·  round {0}	先攻  ·  第 {0} 轮
+Initiative {0}	先攻值 {0}
+Round {0}	第 {0} 轮
+
+# ---- 游戏内切换回合制（分支5）----
+Turn-based combat	回合制战斗
+Off (classic real time)	关闭（经典实时）
+On (turn-based, experimental)	开启（回合制，实验性）
+On: initiative is rolled the moment a fight starts, the game waits for each creature's turn, and one may walk only so far per turn (the range ring shows how far). Off: the classic real-time rounds. Takes effect at once, also in the middle of a fight; a module that sets the switch itself keeps its own choice.	开启：一开打就掷先攻，游戏按每个生物的先攻依次等它行动，每回合能走的距离有限（脚下的范围圈显示还能走多远）；因为回合制需要 PnP 规则，打开时会顺带把规则切成 PnP。关闭：原版实时轮，正在进行的遭遇立刻结束。改完立刻生效，打一半也能改；如果模组自己设了开关或定死了规则，则以模组为准。
+
+# ---- 回合制移动资源（分支5）----
+Your move action is used up: click the ground again to spend your standard action and keep moving.	移动动作已用完：再点一次地面可用标准动作继续移动。
+Out of movement	移动动作用完（可用标准动作）
+
+Already acted	已行动
+End your turn now: the next one in the initiative order acts.	现在结束你的回合：先攻顺序里的下一个开始行动。
+
+Move action	移动
+
+# ---- 借机攻击 / 先攻飘字（分支5）----
+Attack Of Opportunity	借机攻击
+Initiative: {0}	先攻：{0}
+Initiative  ·  surprise round	先攻  ·  突袭轮
+Initiative  ·  surprise round ({0})	先攻  ·  突袭轮（第 {0} 轮）
+Full Move	全力移动（用标准动作多走一次）

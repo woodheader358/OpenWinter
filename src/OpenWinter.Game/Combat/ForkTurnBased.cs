@@ -50,6 +50,18 @@ public sealed partial class ForkTurnBased : IWorldSystem
         _area = fighters[0].Creature.Area!.Id;
         _order = new ForkTurnOrder();
         _order.Start(fighters.Select(x => (x.Creature.Id, combat.InitiativeModifier(x.Creature), x.Aware)), combat.Dice);
+        // 先攻掷完：玩家角色的那一行打到聊天栏（"名字 : Initiative Roll : 总值 : (骰+加值)"），
+        // 并且**每个参战者**头顶都飘一个先攻值（敌人也飘，玩家看得到场上的顺序）。
+        foreach (var e in _order.Entries)
+        {
+            var c = _world.Get<Creature>(e.Id);
+            if (c == null) continue;
+            int roll = e.Total - e.Modifier;
+            if (c.HasPlayer)
+                _world.Output?.SendFeedback(c,
+                    $"{c.DisplayName(_world.Resources.Talk)} : Initiative Roll : {e.Total} : ({roll} + {e.Modifier} = {e.Total})",
+                    FeedbackKind.Initiative);
+        }
         foreach (var (c, _) in fighters) TurnEconomy.ResetForEncounter(c);
         _ruleStart = _world.RuleTime;
         HoldRules(true);
@@ -72,6 +84,7 @@ public sealed partial class ForkTurnBased : IWorldSystem
     /// <summary>Back to real time, whatever was going on (also the way out when anything goes wrong).</summary>
     public void End()
     {
+        _takeUpUntil = 0;                    // 结束的遭遇不要被「接住进行中战斗」的窗口又拉起来
         if (_order == null) return;
         TurnOver();
         Raise(EndScript, _area);
@@ -164,8 +177,19 @@ public sealed partial class ForkTurnBased : IWorldSystem
     Creature? Open(ForkTurnOrder.Entry? e)
     {
         if (e == null || _world.Get<Creature>(e.Id) is not { } c) return null;
-        e.Budget.Begin(FlagsOf(c), oneAction: _order!.SurpriseRound);
+
+        e.Budget.Begin(FlagsOf(c), oneAction: _order.SurpriseRound);
         Raise(TurnBeginScript, c.Id);
         return c;
+    }
+
+    /// <summary>让一个生物停手：清掉排队动作、停止移动与挥击，回到常规战斗站姿。</summary>
+    static void Settle(World w, Creature c)
+    {
+        if (c.Actions.Count > 0) Game.ActionQueues.Clear(w, c);
+        Movement.Stop(c);
+        c.MoveGoal = null;
+        // 退出这一轮的攻击计划：目标/挥击清掉（leaveCombat: false 保持仍在战斗中），客户端动画随之回到站姿
+        w.System<CombatSystem>().Stop(c, leaveCombat: false);
     }
 }

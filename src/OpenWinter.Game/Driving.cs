@@ -28,6 +28,8 @@ public static class Driving
         }
         if (c.IsDead || !c.Commandable || Rules.CreatureRules.IsHelpless(c)) return;
         if (c.Actions.Count > 0) ActionQueues.Clear(world, c);
+        // 玩家重新开始拖动走位：这一回合允许把标准动作换成一次移动
+        if (input.Active && c.DriveInput is not { Active: true }) world.System<Combat.ForkTurnBased>().AllowStandardMove(c);
         c.MoveGoal = null;
         input.Turn = Math.Clamp(input.Turn, -1, 1);
         if (!input.Mouse && input.Turn != 0 && Math.Sign(input.Turn) != Math.Sign(c.DriveReleased ? 0 : c.DriveInput?.Turn ?? 0))
