@@ -17,6 +17,12 @@ public partial class CombatText : Control
     public ClientSession Session = null!;
     public Camera3D Camera = null!;
     public static bool Enabled = true;
+
+    /// <summary>往聊天栏写一行（伤害分项用；由 PlayerFx 接到 ChatLog）。</summary>
+    public static Action<string>? ChatSink;
+
+    /// <summary>伤害诊断日志是否已经建过（第一次要用 Write 建文件）。</summary>
+    static bool _logCreated;
     /// <summary>场景里那一个实例（先攻条借它飘先攻值）。</summary>
     public static CombatText? Instance;
 
@@ -50,6 +56,20 @@ public partial class CombatText : Control
         if (!Enabled || !Settings.Current.Interface.CombatText || m.Kind is not ("attack" or "attack-impact" or "hp-change")) return;
         using var doc = JsonDocument.Parse(m.Json);
         var d = doc.RootElement;
+        // 诊断：把每次攻击通知的关键字段追加到 user://damage-debug.txt（排查「聊天 7 / 头顶 14」这类不一致）
+        if (m.Kind is "attack" or "attack-impact")
+        {
+            try
+            {
+                // 第一次用 Write 建文件（ReadWrite 打不开不存在的文件），之后追加
+                using var df = Godot.FileAccess.Open("user://damage-debug.txt", _logCreated ? Godot.FileAccess.ModeFlags.ReadWrite : Godot.FileAccess.ModeFlags.Write);
+                {
+                    if (_logCreated) df.SeekEnd(); else _logCreated = true;
+                    df.StoreLine($"{Time.GetDatetimeStringFromSystem()} {m.Kind} pending={Flag(d, "pending")} hit={Flag(d, "hit")} damage={(d.TryGetProperty("damage", out var dv) ? dv.GetInt32() : -1)} dealt={(d.TryGetProperty("dealt", out var dl) ? dl.GetInt32() : -1)} target={(d.TryGetProperty("target", out var tv) ? tv.GetUInt32() : 0)}");
+                }
+            }
+            catch { }
+        }
         // A round attack's numbers float when its blow lands (attack-impact), not at the swing.
         if (m.Kind == "attack" && Flag(d, "pending")) return;
         if (m.Kind is "attack" or "attack-impact") Attack(d);
@@ -75,6 +95,10 @@ public partial class CombatText : Control
         bool crit = d.GetProperty("critical").GetBoolean();
         bool mine = target == Session.ControlledId;
         var color = mine ? Palette.HealthBright : crit ? new Color("ff9a3c") : Palette.Text;
+        // 伤害分项（本地开关：选项 → 界面 → 信息 → 伤害分项明细）：直接写进聊天栏
+        if (Settings.Current.Gameplay.DamageBreakdown && d.TryGetProperty("damageParts", out var parts) && parts.ValueKind == JsonValueKind.String
+            && parts.GetString() is { Length: > 0 } text)
+            UI.ChatLog.PendingDamageTip = text;
         if (damage <= 0) { Spawn(target, UiLanguage.T("Absorbed"), Palette.TextSecondary, 15, 1.0); return; }
         Spawn(target, crit ? damage + "!" : damage.ToString(), color, crit ? 34 : 24, crit ? 1.4 : 1.1, pop: crit ? 0.5f : 0.25f);
     }

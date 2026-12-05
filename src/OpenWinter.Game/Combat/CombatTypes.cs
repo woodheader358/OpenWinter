@@ -161,6 +161,9 @@ public sealed class DamageRoll
     public bool Defended;
     /// <summary>For script-set damage, the rolled damage the target's defences met (their limits drain by it).</summary>
     public DamageRoll? Met;
+    /// <summary>调试用：伤害的来源明细（名称, 数值），只记非零项。</summary>
+    public readonly List<(string Label, int Amount)> Sources = new();
+
     /// <summary>Sneak attack and death attack damage included in <see cref="ByType"/>.</summary>
     public int Sneak;
     public bool DeathAttack;

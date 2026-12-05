@@ -622,6 +622,8 @@ public static class AbilityRequests
                 current = e.Id == order.Current,
                 mine = e.Id == viewer.Id,
                 down = c == null || c.IsDead,
+                // 突袭轮里还没察觉的一方：先攻条上不显示它
+                aware = e.Aware,
                 // 这一轮**已经行动过**（先攻条左侧用）：TurnRound 就是它最近一次行动的轮次
                 acted = e.TurnRound == order.Round && e.Id != order.Current,
             };

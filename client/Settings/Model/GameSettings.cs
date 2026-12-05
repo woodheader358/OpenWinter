@@ -439,6 +439,9 @@ public sealed class GameplaySettings
     /// <summary>Turn-based combat (unfinished: the scheduling core only, nothing in the game uses it yet). Off by default; a module that sets
     /// OW_TURN_BASED itself decides, and it does nothing under the classic rules.</summary>
     public bool TurnBased { get; set; }
+
+    /// <summary>调试：战斗日志里多打一行伤害分项（力量/附魔/专精/猛力攻击…），默认关。</summary>
+    public bool DamageBreakdown { get; set; }
     /// <summary>Party control (a fork addition, a test version): the player may take direct control of her own companions.
     /// Off until it is finished; a module that sets OW_PARTY_CONTROL itself decides. Works under both rule sets.</summary>
     public bool PartyControl { get; set; }

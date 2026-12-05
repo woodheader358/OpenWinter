@@ -12,6 +12,17 @@ public sealed partial class CreatureCombatRules
     /// favoured enemy, the weapon's (or ammunition's, or gloves') damage properties (under the tabletop rules only
     /// their fixed amounts; their dice once) and damage effects are rolled once per critical multiplier; sneak attack, massive criticals, overwhelming critical, Bane of Enemies and
     /// Dirty Fighting are not multiplied. Penalties come off last and a hit always deals at least 1.
+    /// <summary>
+    /// 调试用：这一击伤害的分项说明（力量/附魔/专精/猛力攻击/宿敌/破邪斩/其余）。
+    /// 只在选项「Damage breakdown」打开时进战斗日志，默认不输出。
+    /// </summary>
+    public string Breakdown(AttackContext a, DamageRoll d)
+    {
+        // 只列真正生效的来源（零值的项根本不会进 Sources），按「名称 数值」相加
+        if (d.Sources.Count == 0) return "";
+        return string.Join(" + ", d.Sources.Where(x => x.Amount != 0).Select(x => $"{x.Label} {x.Amount}")) + $" = {d.Total}";
+    }
+
     /// </summary>
     public DamageRoll Damage(AttackContext a, bool critical)
     {
@@ -35,6 +46,23 @@ public sealed partial class CreatureCombatRules
         if (a.Ranged && Has(c, CombatK.FeatPointBlankShot) && a.Distance <= RF("POINT_BLANK_SHOT_MAX_RANGE", 5f))
             perRoll += RI("POINT_BLANK_SHOT_DAMAGE_BONUS", 1);
 
+        // 分项明细（调试用）：具名记录，零值不记
+        void AddSource(string label, int amount) { if (amount != 0) d.Sources.Add((label, amount)); }
+        int strPart = StrengthDamage(a, s);
+        int enhPart = a.Ranged && !a.Thrown ? 0 : Math.Max(0, Enhancement(a));
+        int specPart = SpecializationDamage(c, s);
+        int modePart = ModeDamage(a);
+        int favPart = FavoredEnemyDamage(a);
+        int smitePart = SmiteDamage(a);
+        AddSource("力量", strPart);
+        AddSource("附魔", enhPart);
+        AddSource("武器专精", specPart);
+        AddSource("猛力攻击", modePart);
+        AddSource("宿敌", favPart);
+        AddSource("破邪斩", smitePart);
+        AddSource("洞察", a.Insight);
+        int namedFlat = strPart + enhPart + specPart + modePart + favPart + EnchantArrow(a) + smitePart + a.Insight + a.ExtraDamage;
+        int itemSum = 0;
         int bonusTotal = 0;
         bool pnp = ForkClassRules.Pnp(_w);
         for (int m = 0; m < mult; m++)
@@ -43,7 +71,7 @@ public sealed partial class CreatureCombatRules
             // Tabletop rules (DMG p.224): a property's extra dice (flaming's 1d6) are rolled once, not per multiplier;
             // its flat amounts still multiply. The classic rules roll them all again, as the original does.
             bool flatOnly = pnp && m > 0;
-            foreach (var (type, amount) in ItemDamageBonuses(source, a, baseType, flatOnly)) d.Add(type, amount);
+            foreach (var (type, amount) in ItemDamageBonuses(source, a, baseType, flatOnly)) { d.Add(type, amount); itemSum += amount; }
             if (KensaiRules.Launcher(a) is { } launcher)
                 foreach (var (type, amount) in ItemDamageBonuses(launcher, a, baseType, flatOnly)) d.Add(type, amount);
             if (SoulbowRules.IsShot(a))
@@ -72,6 +100,12 @@ public sealed partial class CreatureCombatRules
         if (ForkRaceWords.ExtraDice(_w, this, a) is > 0 and var wordDice) d.Add(baseType, a.Dice.Roll(wordDice, 6));
         if (OccultSlayerRules.BondStrikes(_w, a)) d.Add(baseType, a.Dice.Roll(1, 6));
         KensaiRules.ExtraDamage(a, d, baseType, critical, critical ? Math.Max(1, Critical(a).Multiplier) : 1);
+
+        // 分项：武器骰、装备伤害、效果伤害（都在上面的循环里累计），剩下的归「其它」
+        int weaponDice = d.Total - namedFlat * mult - itemSum - bonusTotal;
+        AddSource("武器骰", weaponDice);
+        AddSource("装备伤害", itemSum);
+        AddSource("效果伤害", bonusTotal);
 
         // Penalties.
         int penalty = 0;

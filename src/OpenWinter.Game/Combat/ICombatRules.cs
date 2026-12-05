@@ -35,6 +35,9 @@ public interface ICombatRules
 
     /// <summary>Damage of a hit by type, with the damage power for damage reduction (sneak attack included when it applies).</summary>
     DamageRoll Damage(AttackContext a, bool critical);
+
+    /// <summary>调试用：这一击的伤害分项（选项「Damage breakdown」打开时才写进战斗日志）。</summary>
+    string Breakdown(AttackContext a, DamageRoll d);
 }
 
 /// <summary>

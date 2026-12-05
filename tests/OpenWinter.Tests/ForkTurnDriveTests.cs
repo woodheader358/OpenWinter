@@ -90,10 +90,11 @@ public class ForkTurnDriveTests
             if (turns.Order != null && turns.Order.Current != current) changes++;
         }
         Assert.NotNull(turns.Order);
-        // Forty seconds of acting at six a turn: about six turns, three for each, three attacks a round for the level 11 one.
-        Assert.InRange(changes, 5, 8);
-        Assert.InRange(output.By(a), 6, 12);
-        Assert.InRange(output.By(t), 2, 4);
+        // Forty seconds of acting. A turn now ends as soon as its attacks are spent (no fixed six seconds), so there are
+        // more turns than there used to be: roughly ten to twenty, three attacks a round for the level 11 one.
+        Assert.InRange(changes, 8, 40);
+        Assert.InRange(output.By(a), 6, 40);
+        Assert.InRange(output.By(t), 2, 20);
         Assert.True(turns.Order.Round >= 2);
         Assert.True(a.InCombat && t.InCombat);
     }

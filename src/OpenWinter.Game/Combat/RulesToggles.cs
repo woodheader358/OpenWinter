@@ -22,6 +22,9 @@ public static class RulesToggles
     /// <summary>放宽的军道恢复：不再要求「本轮做过近战攻击」，只要还有迅捷动作就能走迅捷恢复。</summary>
     public static bool LooseManeuverRecovery;
 
+    /// <summary>调试：战斗日志里加一行伤害分项（选项 → 战斗 → Damage breakdown，默认关）。</summary>
+    public static bool DamageBreakdown;
+
     /// <summary>PNP 护甲/盾牌加值：装备的基础 AC 与附魔合并成「一个」护甲（盾牌）加值，同类型只取最高。</summary>
     public static bool PnpArmorBonus;
 

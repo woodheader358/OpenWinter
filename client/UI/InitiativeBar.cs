@@ -171,7 +171,7 @@ public partial class InitiativeBar : Control
             // 建出来的东西不成条（正常情况下应该 ≥ 11）：说明某一步一直在抛异常，直接用最小路径重建
             Log($"too few cells ({made.Count}), falling back to minimal row: entries={entries.Count} current={current} round={round}");
             made.Clear();
-            MinimalFill(made, entries, current, round);
+            MinimalFill(made, entries, current, round, surprise);
         }
         if (made.Count == 0) { Log($"nothing made: entries={entries.Count} current={current} round={round}"); return; }
         Clear();
@@ -181,11 +181,12 @@ public partial class InitiativeBar : Control
     }
 
     /// <summary>最小路径：只放字母格，绝不依赖头像、提示卡或事件回调。</summary>
-    void MinimalFill(List<Control> made, List<JsonElement> entries, uint current, int round)
+    void MinimalFill(List<Control> made, List<JsonElement> entries, uint current, int round, bool surprise = false)
     {
         static bool Flag(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
         static uint Id(JsonElement e) => e.TryGetProperty("id", out var i) && i.TryGetUInt32(out uint v) ? v : 0;
-        var living = entries.Where(e => !Flag(e, "down")).ToList();
+        // 突袭轮里被突袭的一方还没察觉：条上不显示它（主人要求）
+        var living = entries.Where(e => !Flag(e, "down") && !(surprise && e.TryGetProperty("aware", out var aw) && aw.ValueKind == JsonValueKind.False)).ToList();
         if (living.Count == 0) living = entries;
         if (living.Count == 0) return;
         var acted = living.Where(e => Flag(e, "acted")).ToList();
@@ -222,7 +223,8 @@ public partial class InitiativeBar : Control
     {
         static bool Flag(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
         static uint Id(JsonElement e) => e.TryGetProperty("id", out var i) && i.TryGetUInt32(out uint v) ? v : 0;
-        var living = entries.Where(e => !Flag(e, "down")).ToList();
+        // 突袭轮里被突袭的一方还没察觉：条上不显示它（主人要求）
+        var living = entries.Where(e => !Flag(e, "down") && !(surprise && e.TryGetProperty("aware", out var aw) && aw.ValueKind == JsonValueKind.False)).ToList();
         if (living.Count == 0) living = entries;
         if (living.Count == 0) return;
         var acted = living.Where(e => Flag(e, "acted")).ToList();

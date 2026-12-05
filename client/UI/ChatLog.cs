@@ -55,6 +55,13 @@ public partial class ChatLog : PanelContainer
         _log.AddThemeFontSizeOverride("normal_font_size", Palette.Scaled(14));
         _log.AddThemeFontSizeOverride("bold_font_size", Palette.Scaled(14));
         _log.AddThemeConstantOverride("line_separation", 3);
+        // 伤害行的 tooltip：RichTextLabel 的 meta 悬停（行被包成 [url=owdmg:N]）
+        _log.MetaHoverStarted += meta =>
+        {
+            string s = meta.AsString();
+            if (s.StartsWith("owdmg:") && int.TryParse(s[6..], out int idx)) ShowDamageTip(idx);
+        };
+        _log.MetaHoverEnded += _ => HideDamageTip();
         _log.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.6f));
         _log.AddThemeConstantOverride("outline_size", 3);
         col.AddChild(_log);
@@ -72,10 +79,70 @@ public partial class ChatLog : PanelContainer
 
     void Append(Category cat, string bbcode)
     {
+        // 伤害行：如果紧邻的攻击通知带来了「伤害分项」，就把这一行包成 url，
+        // 鼠标停上去显示分项明细（RichTextLabel 的 meta，不额外占聊天栏一行）。
+        if (PendingDamageTip is { Length: > 0 } tip && cat == Category.Combat && IsDamageLine(bbcode))
+        {
+            PendingDamageTip = null;
+            _tips[_tips.Count] = tip;
+            bbcode = $"[url=owdmg:{_tips.Count - 1}]{bbcode}[/url]";
+        }
         _lines.Add((cat, bbcode));
         if (_lines.Count > 400) { _lines.RemoveRange(0, 100); SetFilter(_filter); }
         else if (_filter == null || _filter == cat) _log.AppendText(bbcode + "\n");
         _lastActivity = Time.GetTicksMsec() / 1000.0;
+    }
+
+    /// <summary>这一行是不是「伤害」行（不是攻击/命中行）。</summary>
+    static bool IsDamageLine(string bbcode) =>
+        System.Text.RegularExpressions.Regex.IsMatch(bbcode, @"( damages |damages |造成 .* 点伤害|點傷害)");
+
+    /// <summary>下一条战斗行要用作 tooltip 的伤害分项（由 CombatText 从 attack 通知里填）。</summary>
+    public static string? PendingDamageTip;
+
+    /// <summary>每条带 tooltip 的战斗行的分项（下标就是 url 里的数字）。</summary>
+    readonly Dictionary<int, string> _tips = new();
+
+    Control? _tipCard;
+
+    /// <summary>tooltip 的覆盖层（挂在根视图上，不参与 ChatLog 的容器布局）。</summary>
+    Control? _tipLayer;
+
+    void ShowDamageTip(int index)
+    {
+        if (!_tips.TryGetValue(index, out var text) || text.Length == 0) return;
+        HideDamageTip();
+        _tipCard = Tip.Card(UiLanguage.T("Damage breakdown"), text, width: 320);
+        _tipCard.MouseFilter = MouseFilterEnum.Ignore;      // 不抢鼠标：移开就收、不挡点击
+        // 放到**根视图**上的独立覆盖层：ChatLog 自己是容器，直接把卡片塞进去会被拉伸成整面
+        // 单独一层、层号 120：比 HUD/聊天框所在的一切 CanvasLayer 都高，卡片会画在聊天栏**上面**
+        if (_tipLayer == null)
+        {
+            var layer = new CanvasLayer { Layer = 120 };
+            GetTree().Root.AddChild(layer);
+            _tipLayer = new Control { MouseFilter = MouseFilterEnum.Ignore };
+            layer.AddChild(_tipLayer);
+            _tipLayer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        }
+        _tipLayer.AddChild(_tipCard);
+        // 位置：贴在**聊天框右侧**、纵向跟鼠标对齐 —— 既不会压住聊天框，也仍然「就在那条播报旁边」
+        // 位置：贴着鼠标**上方**，直接盖在聊天栏上（层号更高，不会被打字框/聊天面板压住）
+        var mouse = GetViewport().GetMousePosition();
+        float cardH = Math.Max(48f, _tipCard.Size.Y > 0 ? _tipCard.Size.Y : 96f);
+        float cardW = Math.Max(200f, _tipCard.Size.X > 0 ? _tipCard.Size.X : 320f);
+        var want = new Vector2(mouse.X + 16, mouse.Y - cardH - 10);
+        var screen = _tipLayer.Size;
+        if (want.X + cardW > screen.X) want.X = mouse.X - cardW - 16;
+        if (want.Y < 4) want.Y = mouse.Y + 18;
+        want.X = Math.Clamp(want.X, 4, Math.Max(4, screen.X - cardW - 4));
+        want.Y = Math.Clamp(want.Y, 4, Math.Max(4, screen.Y - cardH - 4));
+        _tipCard.Position = want;
+    }
+
+    void HideDamageTip()
+    {
+        if (_tipCard != null && GodotObject.IsInstanceValid(_tipCard)) _tipCard.QueueFree();
+        _tipCard = null;
     }
 
     /// <summary>The latest messages and feedback lines as they arrived (an interface switched to in play shows them too).</summary>

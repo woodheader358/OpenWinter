@@ -484,6 +484,8 @@ public partial class OptionsView : VBoxContainer
         Section("Information");
         Toggle("Show frame rate", "Frames per second and frame time in the top-right corner.", i.ShowFps, v => i.ShowFps = v);
         Toggle("Floating combat text", "Damage numbers and misses over creatures.", i.CombatText, v => i.CombatText = v);
+        Toggle(UiLanguage.T("Damage breakdown"), UiLanguage.T("A debug line after every hit: Strength, enhancement, specialisation, Power Attack, favoured enemy, smite, and the dice and everything else. Off by default."),
+            _work.Gameplay.DamageBreakdown, v => _work.Gameplay.DamageBreakdown = v);
         Choice("Text bubble mode", "Nameplates over creatures and hovered objects.",
             new List<(int, string)> { (0, "Off"), (1, "Text only"), (2, "Full (text, portrait, and bubble)") }, i.TextBubbleMode, v => i.TextBubbleMode = v);
         Toggle("Original cursors", "The classic gauntlet cursors (and any a module's haks provide); off uses the modern set.", i.OriginalCursors,

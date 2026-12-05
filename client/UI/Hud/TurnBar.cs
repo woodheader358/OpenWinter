@@ -27,6 +27,8 @@ public partial class TurnBar : Control
     /// <summary>回合制遭遇进行中：动作标记照常显示，但「6 秒一轮」的时间条不再画（回合由先攻条驱动）。</summary>
     bool _turnBased;
     bool _standard, _swift, _immediate;
+    /// <summary>现在是不是自己的回合（回合制里决定哪些资源格可用）。</summary>
+    bool _myTurn;
     /// <summary>回合制的「移动」资源：本回合还能走多少英尺（只用移动动作，不含标准动作）。</summary>
     float _moveLeft, _moveMax;
     bool _moveSpent, _moveActive, _moveUsed;
@@ -64,6 +66,9 @@ public partial class TurnBar : Control
         // 回合制遭遇：6 秒一轮的钟由先攻条接管，这里只留动作标记
         _turnBased = t.TryGetProperty("initiative", out var init) && init.ValueKind == JsonValueKind.Object
             && init.TryGetProperty("active", out var act) && act.ValueKind == JsonValueKind.True;
+        // 是不是自己的回合：回合制里「反应/借机」只在自己回合之外可用，标记得按这个分
+        _myTurn = init.ValueKind == JsonValueKind.Object
+            && init.TryGetProperty("myTurn", out var mtNow) && mtNow.ValueKind == JsonValueKind.True;
         double roundStart = t.TryGetProperty("roundStart", out var rs) && rs.TryGetDouble(out double v) ? v : -1;
         _length = t.TryGetProperty("roundLength", out var rl) && rl.TryGetDouble(out double len) && len > 0 ? len : 6;
         double now = t.TryGetProperty("now", out var nw) && nw.TryGetDouble(out double nowV) ? nowV : 0;
@@ -112,6 +117,8 @@ public partial class TurnBar : Control
     bool _sentArmor, _sentPa, _sentEa, _sentCrit, _sentItemNoStack, _sentTurnBased;
     /// <summary>上一次真正发给服务端的「回合制」开关（只在这一个变了的时候发请求）。</summary>
     bool _lastTurnBasedSent;
+    /// <summary>伤害分项开关上一次发的值（变了才重发请求）。</summary>
+    bool? _sentBreakdown;
 
     void SyncRules()
     {
@@ -126,7 +133,10 @@ public partial class TurnBar : Control
         bool crit = game.PnpCritNoStack;
         bool turnBased = game.TurnBased;
 
-        if (_sentRules && pnp == _sentPnp && armor == _sentArmor && pa == _sentPa && ea == _sentEa && crit == _sentCrit && itemNoStack == _sentItemNoStack && turnBased == _sentTurnBased) return;
+        bool breakdown = game.DamageBreakdown;
+        if (_sentRules && pnp == _sentPnp && armor == _sentArmor && pa == _sentPa && ea == _sentEa && crit == _sentCrit
+            && itemNoStack == _sentItemNoStack && turnBased == _sentTurnBased && breakdown == _sentBreakdown) return;
+        _sentBreakdown = breakdown;
         _sentRules = true;
         _sentPnp = pnp;
         _sentArmor = armor;
@@ -183,14 +193,22 @@ public partial class TurnBar : Control
                 "aoo" => _aooUsed >= _aooMax,   // 和其它三格同一语义：亮 = 本轮已经用掉
                 _ => false,
             };
+            // PnP：标准/迅捷/移动只在自己回合用；反应/借机只在自己回合之外用。
+            // 回合制里按「现在是不是自己的回合」决定这格可不可用，不可用的压得更暗。
+            bool usableNow = !_turnBased || _myTurn switch
+            {
+                true => key is "standard" or "swift" or "move",
+                false => key is "immediate" or "aoo",
+            };
             // 语义：**亮 = 还有这个资源**，暗 = 已经用掉（主人要求的直觉）
-            bool available = _inCombat && !used;
+            bool available = _inCombat && usableNow && !used;
             var bg = available
                 ? new Color(0.83f, 0.65f, 0.34f, dim ? 0.35f : 0.85f)
                 : new Color(0, 0, 0, dim ? 0.3f : 0.45f);
             var fg = available
                 ? new Color(0.12f, 0.10f, 0.06f, dim ? 0.5f : 1f)
-                : new Color(0.62f, 0.58f, 0.50f, dim ? 0.35f : 0.6f);
+                : usableNow ? new Color(0.62f, 0.58f, 0.50f, dim ? 0.35f : 0.6f)
+                : new Color(0.55f, 0.52f, 0.48f, dim ? 0.22f : 0.34f);   // 本回合用不到：更暗
             DrawRect(new Rect2(x, 0, w, pipH), bg);
             // 移动格只写「移动」：剩余距离看脚下的白圈，不往标签里塞数字
             string shown = label;

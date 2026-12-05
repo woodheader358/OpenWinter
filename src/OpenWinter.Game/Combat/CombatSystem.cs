@@ -435,6 +435,13 @@ public sealed partial class CombatSystem : IWorldSystem
         if (_states.TryGetValue(c.Id, out var s) && s.RoundStart >= 0 && s.RoundStart > toAtLeast) s.RoundStart = toAtLeast;
     }
 
+
+    /// <summary>
+    /// 这一轮的攻击计划是不是已经全部打出去了：回合制判断「还有没有事要做」用它，
+    /// 而不是「动作队列里有没有攻击动作」——攻击动作只要目标还在就永远 InProgress。
+    /// </summary>
+    public bool SwingsExhausted(Creature c) =>
+        _states.TryGetValue(c.Id, out var s) == false || s.Plan.Count == 0 || s.NextAttack >= s.Plan.Count;
     /// ai_queries: valid as the order starts, invalid during the walk, valid again on arrival).
     /// </summary>
     public uint AttemptedTarget(GameObject o)

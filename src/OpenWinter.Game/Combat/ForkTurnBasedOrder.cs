@@ -124,6 +124,9 @@ public sealed class ForkTurnOrder
             if (goesFirst != null)
                 foreach (var e in Entries.Where(e => goesFirst(e.Id)).Reverse().ToList()) MoveToFront(e.Id);
         }
+        // 诊断：为什么没人能行动（排查「假回合制」里 round=0 直接 Finish）
+        ForkTurnBased.Note($"NextTurn null: round={Round} cursor={Cursor:F2} entries=" +
+            string.Join(",", Entries.Select(e => $"{e.Id}(slot={e.Slot:F2},turn={e.TurnRound},aware={e.Aware})")));
         return null;
     }
 

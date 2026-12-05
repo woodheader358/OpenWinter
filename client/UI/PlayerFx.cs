@@ -111,6 +111,8 @@ public partial class PlayerFx : CanvasLayer
         AddChild(_fade);
 
         Session.NotifyReceived += OnNotify;
+        // 伤害分项明细（本地开关）从 CombatText 走这里进聊天栏
+        CombatText.ChatSink = text => Chat.Feedback(text, "#c8b890");
         Session.ModuleCleared += ClearModule;
         Session.AreaLoading += OnAreaLoading;
         AddChild(new CutsceneAbortInput
@@ -165,19 +167,18 @@ public partial class PlayerFx : CanvasLayer
         bool was = _inCombat;
         _inCombat = fighting;
         _combatKnown = true;
+        // 只保留屏幕中间那条黄色大字（`_banner`）；不再弹蓝色的 toast 提示（主人要求：只要黄色那个）
         if (!was && fighting)
         {
-            _banner.Text = UiLanguage.T("Combat!");
+            _banner.Text = UiLanguage.T("Combat begins");
             _combatBannerUntil = Time.GetTicksMsec() / 1000.0 + 2.5;
             if (!_classicRest) Chat.Feedback(UiLanguage.T("Combat begins."), "#ff9070");
-            HudParts.Toasts.Instance?.Show(UiLanguage.T("Combat!"), "", "combat", Palette.Warning);
         }
         else if (was && !fighting)
         {
             _banner.Text = UiLanguage.T("Combat over");
             _combatBannerUntil = Time.GetTicksMsec() / 1000.0 + 2.5;
             if (!_classicRest) Chat.Feedback(UiLanguage.T("Combat over."), "#90d0a0");
-            HudParts.Toasts.Instance?.Show(UiLanguage.T("Combat over"), "", "combat", Palette.Info);
         }
         MoveWatch(turn);
     }

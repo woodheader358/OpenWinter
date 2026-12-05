@@ -108,7 +108,9 @@ public sealed partial class ForkTurnBased : IWorldSystem
         foreach (var e in _order.Entries.ToList())
         {
             var c = _world.Get<Creature>(e.Id);
-            if (c != null && Fights(c) && c.Area!.Id == _area) continue;
+            // 只要还活着、还在这个区域，就留在先攻顺序里 —— **不再要求 `InCombat`**：
+            // 突袭轮里被打的一方常常还没进战斗，若把它踢掉，顺序就只剩我们自己 → 遭遇直接结束（主人反馈的那个 bug）。
+            if (c != null && !c.IsDead && c.Area != null && c.Area.Id == _area) continue;
             _order.Leave(e.Id);
             if (c != null) TurnEconomy.NewRound(c);
         }

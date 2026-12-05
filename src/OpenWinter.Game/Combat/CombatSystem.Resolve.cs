@@ -759,7 +759,8 @@ public sealed partial class CombatSystem
         if (b.Plot)
         {
             lines.Add(($"{who} damages {whom}: 0 (0 Physical)", FeedbackKind.ComplexDamage));
-            if (o.CriticalImmune) lines.Add(($"{whom} : {ImmuneCriticals}", FeedbackKind.Adjective));
+    
+        if (o.CriticalImmune) lines.Add(($"{whom} : {ImmuneCriticals}", FeedbackKind.Adjective));
             if (o.SneakImmune) lines.Add(($"{whom} : {ImmuneSneak}", FeedbackKind.Adjective));
             lines.Add((CannotDamage, FeedbackKind.Message));
             return lines;
@@ -771,6 +772,10 @@ public sealed partial class CombatSystem
                 .GroupBy(kv => DamageTypeName(kv.Key)).Select(g => $"{g.Sum(kv => kv.Value)} {g.Key}");
             lines.Add(($"{who} damages {whom}: {total} ({string.Join(" ", parts)})", FeedbackKind.ComplexDamage));
         }
+
+        // 调试开关（选项 → 战斗 → Damage breakdown）：把这一击的伤害分项写进日志
+        if (Combat.RulesToggles.DamageBreakdown && o.Damage is { } dmgRoll && Rules.Breakdown(a, dmgRoll) is { Length: > 0 } dmgParts)
+            lines.Add(($"  原伤 {dmgRoll.Total} → 实伤 {total} : {dmgParts}", FeedbackKind.ComplexDamage));
         if (o.CriticalImmune) lines.Add(($"{whom} : {ImmuneCriticals}", FeedbackKind.Adjective));
         if (o.SneakImmune) lines.Add(($"{whom} : {ImmuneSneak}", FeedbackKind.Adjective));
         if (b.Reduction > 0) lines.Add(($"{whom} : Damage Reduction absorbs {b.Reduction} damage", FeedbackKind.Adjective));
@@ -797,7 +802,9 @@ public sealed partial class CombatSystem
             pending = swingOnly,
             attacker = a.Attacker.Id, target = a.Target.Id, hit = o.Hit, critical = o.Critical, roll = o.Roll,
             ab = o.AttackBonus, ac = o.ArmorClass, damage = o.Damage?.Total ?? 0, ranged = a.Ranged, animation = o.Animation,
-            dealt = o.Dealt,
+            // dealt 是 HitPoints.Damage 的返回值，实测会**累计**（11 之后再吃 4 点会返回 15）；
+            // 展示统一用「伤害明细里真正落地的合计」，和聊天栏那一行严格一致。
+            dealt = o.Breakdown is { } bdShow ? bdShow.Dealt.Values.Sum() : o.Dealt,
             damageByType = o.Damage?.ByType.Where(kv => kv.Value > 0).ToDictionary(kv => kv.Key.ToString(), kv => kv.Value) ?? new Dictionary<string, int>(),
             power = o.Damage?.Power ?? 0,
             threat = o.Threat, confirmRoll = o.ConfirmRoll,
@@ -807,6 +814,7 @@ public sealed partial class CombatSystem
             killed = o.Killed, coupDeGrace = o.CoupDeGrace, offHand = a.OffHand, weapon = a.Weapon?.Id ?? GameObject.InvalidId,
             kind = a.Kind.ToString().ToLowerInvariant(), attackType = a.SpecialAttack, swing = o.Swing,
             feedback = o.Feedback, log,
+            damageParts = o.Damage is { } dp ? Rules.Breakdown(a, dp) : "",
             sounds = AttackSounds(o),
         });
         if (!a.ShowFeedback || swingOnly) return;

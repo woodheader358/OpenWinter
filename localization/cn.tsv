@@ -5878,3 +5878,8 @@ Initiative: {0}	先攻：{0}
 Initiative  ·  surprise round	先攻  ·  突袭轮
 Initiative  ·  surprise round ({0})	先攻  ·  突袭轮（第 {0} 轮）
 Full Move	全力移动（用标准动作多走一次）
+
+# ---- 伤害分项明细（分支5）----
+Damage breakdown	伤害分项明细
+A debug line after every hit: Strength, enhancement, specialisation, Power Attack, favoured enemy, smite, and the dice and everything else. Off by default.	调试用：每次命中后在战斗日志里多打一行明细——力量、附魔、武器专精、猛力攻击、宿敌、破邪斩，以及骰子和其他加成。默认关闭。
+Combat begins	战斗开始
